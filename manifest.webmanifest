@@ -1,7 +1,7 @@
 {
   "name": "Re-mind",
   "short_name": "Re-mind",
-  "description": "本で決めたこと、やった？",
+  "description": "決めたこと、やった？",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",

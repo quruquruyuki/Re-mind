@@ -5,12 +5,15 @@
 //
 // アプリから（ログイン済み・ALLOWED_EMAIL のアカウントのみ）:
 //   home（全部まとめて読む）/ bookDetail（本の「行動をどう変えるか」などを読む）/ suggest（AIで小さな行動の案）
+//   goalCheck（目標の「最近どう？」への答え）/ goalStatus（目標のステータスを変える）/ goalMute（聞く・聞かないの切り替え）
 //   save（決める・直す）/ check（やった？への答え）/ retry（もう一度）/ drop（やめる）/ remove（消す）
 //   subscribe・unsubscribe・pushStatus・pushTest（通知）
 // 定期実行（pg_cron、毎日 12:00 UTC = 21:00 JST）から: ヘッダー x-cron-key が yg_config.cron_key と同じときだけ
 //   今日聞く日の「やってみること」と、読み終えたのにまだ決めていない本を通知する。
 //
-// Notion の Book List は読むだけ（書き込まない）。
+// やってみることは3種類：book（本から）/ goal（年間目標から）/ idea（日々の改善・思いつき。年間目標とは関係なく、年をまたいで残る）
+// 年間目標は Notion の「Yearly Goals」ページの中の、年の名前のデータベース（2026 など）を自動で探して読む。
+// Notion に書き込むのは年間目標のステータスだけ。Book List は読むだけ。
 // 使うシークレット: ALLOWED_EMAIL / NOTION_API_KEY / ANTHROPIC_API_KEY（本クリップと共通）
 // 通知の鍵（VAPID）は運動ログ・日記と共通（wl_secrets の vapid_public / vapid_private）
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -40,7 +43,9 @@ const APP_URL = "https://quruquruyuki.github.io/Re-mind/";
 const CHECK_DAYS = 14;   // 決めてから最初に聞くまで
 const AGAIN_DAYS = 28;   // 「続いてる」のあと、もう一度聞くまで
 const REMIND_DAYS = 3;   // 答えがないとき、もう一度通知するまで
+const GOAL_DAYS = 30;    // 年間目標に「最近どう？」と聞く間隔
 const FAR = "2999-12-31"; // もう聞かない
+const GOALS_PAGE = () => env("GOALS_PAGE_ID") || "da9a2efb-98dd-4c11-98fd-81a9cca8f204"; // Yearly Goals
 
 // ── 日付（日本時間） ──
 const todayJst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -78,7 +83,7 @@ async function notion(path: string, method: string, body?: unknown) {
   const d = await r.json();
   if (!r.ok) {
     const msg = d.message ?? String(r.status);
-    if (r.status === 404 || /Could not find/i.test(msg)) throw new Error("NotionのBook Listが見えません");
+    if (r.status === 404 || /Could not find/i.test(msg)) throw new Error("Notionのページが見えません。Book ListとYearly Goalsの「…」→「接続」に、アプリ用のインテグレーションが入っているか確かめてください");
     throw new Error(`Notion: ${msg}`);
   }
   return d;
@@ -163,6 +168,110 @@ async function readThoughts(pageId: string) {
   return { questions: qs, points: pts.join("\n").slice(0, 6000) };
 }
 
+// ── 年間目標（Yearly Goals） ──
+type Goal = { id: string; title: string; status: string; url: string };
+type Goals = { year: string; url: string; statuses: string[]; items: Goal[] };
+// 今年の名前のDB（なければ、いちばん新しい年のDB）を読む
+async function readGoals(): Promise<Goals> {
+  const dbs = (await children(GOALS_PAGE())).filter((b) => b.type === "child_database")
+    .map((b) => ({ id: b.id, year: String(b.child_database?.title ?? "").match(/20\d\d/)?.[0] ?? "" })).filter((x) => x.year);
+  const now = todayJst().slice(0, 4);
+  const pick = dbs.find((x) => x.year === now) ?? dbs.filter((x) => x.year < now).sort((a, b) => (a.year < b.year ? 1 : -1))[0];
+  if (!pick) throw new Error("Yearly Goalsに、年の名前のデータベース（例：2026）が見つかりません");
+  const db = await notion(`databases/${pick.id}`, "GET");
+  const dsId = db.data_sources?.[0]?.id;
+  if (!dsId) throw new Error("年間目標のデータベースを読めませんでした");
+  const [ds, items] = await Promise.all([notion(`data_sources/${dsId}`, "GET"), (async () => {
+    const out: any[] = [];
+    let cursor: string | undefined;
+    do {
+      const d = await notion(`data_sources/${dsId}/query`, "POST", { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) });
+      out.push(...(d.results ?? []));
+      cursor = d.has_more ? d.next_cursor : undefined;
+    } while (cursor);
+    return out;
+  })()]);
+  const st: any = Object.values(ds.properties ?? {}).find((x: any) => x.type === "status");
+  return {
+    year: pick.year, url: db.url ?? "",
+    statuses: (st?.status?.options ?? []).map((o: any) => o.name),
+    items: items.map((p: any) => {
+      const props: any[] = Object.values(p.properties ?? {});
+      return { id: p.id, title: plain(props.find((x) => x.type === "title")?.title).trim(), status: props.find((x) => x.type === "status")?.status?.name ?? "", url: p.url };
+    }).filter((g) => g.title),
+  };
+}
+const goalOpen = (g: Goal) => g.status !== "完了";
+
+async function goalRows() {
+  const { data, error } = await admin.from("yg_goals").select("*");
+  if (error) throw error;
+  return data ?? [];
+}
+// 目標と「次に聞く日」を合わせて返す。初めて見る目標は、明日から2日おきに1つずつ聞く
+async function goalsWithChecks() {
+  const g = await readGoals();
+  let rows = await goalRows();
+  const current = g.year === todayJst().slice(0, 4);
+  const fresh = current ? g.items.filter((x) => goalOpen(x) && !rows.some((r) => r.goal_id === x.id)) : [];
+  if (fresh.length) {
+    const { error } = await admin.from("yg_goals").upsert(
+      fresh.map((x, i) => ({ goal_id: x.id, next_check: addDays(todayJst(), 1 + i * 2) })), { onConflict: "goal_id", ignoreDuplicates: true });
+    if (error) throw error;
+    rows = await goalRows();
+  }
+  return {
+    ...g, current,
+    items: g.items.map((x) => {
+      const r = rows.find((y) => y.goal_id === x.id);
+      return { ...x, open: goalOpen(x), next_check: r?.next_check ?? null, checks: r?.checks ?? [], notified_on: r?.notified_on ?? null, muted: r?.next_check === FAR };
+    }),
+  };
+}
+async function findGoal(id: string) {
+  const g = await goalsWithChecks();
+  const it = g.items.find((x) => x.id === id);
+  if (!it) throw new Error("今年の目標に見つかりませんでした。読み直してください");
+  return { g, it };
+}
+async function setGoalRow(id: string, patch: Record<string, unknown>) {
+  const { error } = await admin.from("yg_goals").upsert({ goal_id: id, next_check: FAR, ...patch, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+async function writeGoalStatus(id: string, status: string) {
+  const p = await notion(`pages/${id}`, "GET");
+  const name = Object.entries(p.properties ?? {}).find(([, v]: any) => v.type === "status")?.[0];
+  if (!name) throw new Error("この目標にはステータス欄がありません");
+  await notion(`pages/${id}`, "PATCH", { properties: { [name]: { status: { name: status } } } });
+}
+async function goalStatus(body: any) {
+  const { g, it } = await findGoal(String(body.id ?? ""));
+  const status = String(body.status ?? "");
+  if (!g.statuses.includes(status)) throw new Error("そのステータスはNotionにありません");
+  await writeGoalStatus(it.id, status);
+  // 完了から戻したときや、初めて動かしたときは、また1か月後に聞く
+  if (status !== "完了" && !it.next_check) await setGoalRow(it.id, { next_check: addDays(todayJst(), GOAL_DAYS) });
+  return { goals: await goalsWithChecks() };
+}
+// 「最近どう？」への答え: yes（進んでる）/ stuck（止まってる）/ done（達成した。Notionも完了にする）
+async function goalCheck(body: any) {
+  const { it } = await findGoal(String(body.id ?? ""));
+  const answer = String(body.answer ?? "");
+  if (!["yes", "stuck", "done"].includes(answer)) throw new Error("答えが分かりませんでした");
+  if (answer === "done") await writeGoalStatus(it.id, "完了");
+  const today = todayJst();
+  await setGoalRow(it.id, {
+    next_check: addDays(today, GOAL_DAYS), notified_on: null,
+    checks: [...it.checks, { at: today, answer, note: String(body.note ?? "").slice(0, 500) || undefined }],
+  });
+  return { goals: await goalsWithChecks() };
+}
+async function goalMute(body: any) {
+  const { it } = await findGoal(String(body.id ?? ""));
+  await setGoalRow(it.id, { next_check: body.mute ? FAR : addDays(todayJst(), GOAL_DAYS), notified_on: null, checks: it.checks });
+  return { goals: await goalsWithChecks() };
+}
+
 async function bookDetail(body: any) {
   const pageId = String(body.pageId ?? "");
   if (!pageId) throw new Error("本を選んでください");
@@ -182,18 +291,22 @@ async function suggest(body: any) {
   const title = String(body.title ?? "");
   const { questions, points } = pageId ? await readThoughts(pageId) : { questions: [], points: "" };
   const answers = questions.filter((x) => x.answer.trim()).map((x) => `Q. ${x.q}\nA. ${x.answer}`).join("\n");
-  const prompt = `読み終えた本から「やってみること」を一つ決めるのを手伝ってください。
-
+  const goal = String(body.goal ?? "").slice(0, 200);
+  const intro = title ? "読み終えた本から「やってみること」を一つ決めるのを手伝ってください。"
+    : goal ? "年間目標に近づくための、小さな「やってみること」を一つ決めるのを手伝ってください。"
+    : "日々の改善や思いつきを、小さな「やってみること」にするのを手伝ってください。";
+  const prompt = `${intro}
+${title ? `
 本: ${title}
 --- 本人の感想（Q&A） ---
 ${answers || "（まだありません）"}
 --- 本人が残した本の一節とメモ（★は本人の感想） ---
 ${points || "（まだありません）"}
-${body.draft ? `--- 本人が今書いている案 ---\n${body.draft}\n` : ""}
+` : ""}${goal ? `--- 本人の年間目標（この目標に近づく行動にする） ---\n${goal}\n` : ""}${body.draft ? `--- 本人が今書いている案 ---\n${String(body.draft).slice(0, 500)}\n` : ""}
 条件:
 - 2週間後に「やった？」と聞かれて、はい/いいえで答えられる、小さく具体的な行動にする
 - いつ・どこで・何をするかが分かる形（例：「朝の通勤の車で、今日決めることを1つ声に出す」）
-- 本人の感想や★メモに沿ったものを優先する。本人が書いていない事情は作らない
+- 本人が書いたことに沿ったものを優先する。本人が書いていない事情は作らない
 - 1つ40字以内。言い切りの形（〜する）
 - 違う方向の案を3つ
 
@@ -225,25 +338,31 @@ async function allActions() {
 }
 
 async function home() {
-  const [books, actions] = await Promise.all([finishedBooks(), allActions()]);
-  return { today: todayJst(), books, actions };
+  // 目標が読めなくても、本と日々の改善は使えるようにする
+  const [books, actions, goals] = await Promise.all([finishedBooks(), allActions(),
+    goalsWithChecks().catch((e) => { console.error("goals", e); return { error: e instanceof Error ? e.message : String(e) }; })]);
+  return { today: todayJst(), books, actions, goals };
 }
 
 async function save(body: any) {
   const action = String(body.action_text ?? "").trim();
   if (!action) throw new Error("やってみることを書いてください");
   if (action.length > 200) throw new Error("200字以内にしてください");
+  const goal = { goal_id: body.goal?.id ? String(body.goal.id) : null, goal_title: body.goal?.id ? String(body.goal.title ?? "").slice(0, 200) : null };
   if (body.id) {
     const { data, error } = await admin.from("yg_actions")
-      .update({ action, updated_at: new Date().toISOString() }).eq("id", body.id).select().single();
+      .update({ action, ...("goal" in body ? goal : {}), updated_at: new Date().toISOString() }).eq("id", body.id).select().single();
     if (error) throw error;
     return { item: data };
   }
-  const b = body.book ?? {};
-  if (!b.id || !b.title) throw new Error("本を選んでください");
+  const kind = ["goal", "idea"].includes(body.kind) ? body.kind : "book";
+  const b = kind === "book" ? body.book ?? {} : {};
+  if (kind === "book" && (!b.id || !b.title)) throw new Error("本を選んでください");
+  if (kind === "goal" && !goal.goal_id) throw new Error("目標を選んでください");
   const next = addDays(todayJst(), CHECK_DAYS);
   const { data, error } = await admin.from("yg_actions").insert({
-    book_id: String(b.id), book_title: String(b.title), book_url: b.url ?? null,
+    kind, ...(kind === "idea" ? {} : goal),
+    book_id: b.id ? String(b.id) : null, book_title: b.title ? String(b.title) : null, book_url: b.url ?? null,
     finish_day: b.finish || null, action, source: String(body.source ?? "").slice(0, 4000) || null,
     status: "trying", next_check: next,
   }).select().single();
@@ -339,28 +458,39 @@ async function nightly(force = false) {
   const due = actions.filter((a) => ["trying", "continuing"].includes(a.status) && a.next_check <= today &&
     (force || !a.notified_on || a.notified_on <= addDays(today, -REMIND_DAYS)));
   // 読み終えて7日以内なのに、まだ決めていない本（小説は除く。1冊につき1回だけ）
-  let nudge: any = null;
+  let nudge: any = null, nudgedBefore: string[] = [];
   try {
     const nudged: string[] = JSON.parse((await config("nudged")) || "[]");
     const have = new Set(actions.map((a) => a.book_id));
     const books = await finishedBooks();
     nudge = books.find((b) => !b.novel && b.finish >= addDays(today, -7) && !have.has(b.id) && !nudged.includes(b.id)) ?? null;
-    if (nudge && !force) await setConfig("nudged", JSON.stringify([...nudged, nudge.id].slice(-200)));
+    nudgedBefore = nudged;
   } catch (e) { console.error("nudge", e); }
+
+  // 年間目標に月1回「最近どう？」（1晩に1つだけ。やってみることを聞く日は、そちらを先にする）
+  let goal: any = null;
+  try {
+    const g = await goalsWithChecks();
+    if (g.current) goal = g.items.filter((x) => x.open && x.next_check && x.next_check <= today && (force || !x.notified_on || x.notified_on <= addDays(today, -REMIND_DAYS)))
+      .sort((a, b) => (a.next_check! < b.next_check! ? -1 : 1))[0] ?? null;
+  } catch (e) { console.error("goals", e); }
 
   let payload: { title: string; body: string; url: string } | null = null;
   if (due.length) {
     const a = due[0];
     const word = a.status === "continuing" ? "まだ続いてる？" : "やった？続いてる？";
     payload = {
-      title: `📚 ${word}`,
-      body: `『${short(a.book_title)}』：${a.action}${due.length > 1 ? `（ほか${due.length - 1}件）` : ""}`,
+      title: `${a.kind === "idea" ? "💡" : a.kind === "goal" ? "🏆" : "📚"} ${word}`,
+      body: `${a.book_title ? `『${short(a.book_title)}』：` : a.goal_title ? `「${short(a.goal_title)}」：` : ""}${a.action}${due.length > 1 ? `（ほか${due.length - 1}件）` : ""}`,
       url: APP_URL + "?check=" + a.id,
     };
+  } else if (goal) {
+    payload = { title: "🏆 今年の目標、最近どう？", body: goal.title, url: APP_URL + "?goal=" + goal.id };
   } else if (nudge) {
     payload = { title: "📚 やってみることを決めませんか", body: `『${short(nudge.title, 24)}』を読み終えましたね。1つだけ決めておくと、2週間後に聞きます`, url: APP_URL + "?book=" + nudge.id };
+    if (!force) await setConfig("nudged", JSON.stringify([...nudgedBefore, nudge.id].slice(-200)));
   }
-  return { due, payload };
+  return { due, goal: due.length ? null : goal, payload };
 }
 
 Deno.serve(async (req) => {
@@ -380,15 +510,17 @@ Deno.serve(async (req) => {
           books: books.length,
           detail: pageId ? await bookDetail({ pageId }).catch((e) => String(e)) : null,
           ideas: body.ai && pageId ? await suggest({ pageId, title: books.find((b) => b.id === pageId)?.title ?? "" }).catch((e) => String(e)) : null,
+          goals: await readGoals().then((g) => ({ year: g.year, statuses: g.statuses, items: g.items.map((x) => `${x.title}：${x.status}`) })).catch((e) => String(e)),
           tonight: (await nightly(true)).payload,
         });
       }
-      const { due, payload } = await nightly();
+      const { due, goal, payload } = await nightly();
       if (!payload) return json({ ok: true, skipped: "nothing to ask" });
       const sent = await send(await allSubs(), payload);
       if (due.length && sent) {
         await admin.from("yg_actions").update({ notified_on: todayJst() }).in("id", due.map((a) => a.id));
       }
+      if (goal && sent) await admin.from("yg_goals").update({ notified_on: todayJst() }).eq("goal_id", goal.id);
       return json({ ok: true, sent, due: due.length });
     }
 
@@ -401,6 +533,9 @@ Deno.serve(async (req) => {
       case "suggest": return json(await suggest(body));
       case "save": return json(await save(body));
       case "check": return json(await check(body));
+      case "goalCheck": return json(await goalCheck(body));
+      case "goalStatus": return json(await goalStatus(body));
+      case "goalMute": return json(await goalMute(body));
       case "retry": return json(await setStatus(String(body.id), { status: "trying", next_check: addDays(todayJst(), CHECK_DAYS), notified_on: null }));
       case "drop": return json(await setStatus(String(body.id), { status: "dropped", next_check: FAR }));
       case "remove": {

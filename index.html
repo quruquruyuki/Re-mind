@@ -41,11 +41,13 @@
   main { max-width:640px; margin:0 auto; padding:6px 18px calc(env(safe-area-inset-bottom) + 96px); }
   h2 { font-size:15px; margin:28px 0 10px; }
   h2:first-child { margin-top:12px; }
+  main a { color:inherit; }
+  #toast.up { top:calc(env(safe-area-inset-top) + 12px); bottom:auto; }
   .note { color:var(--sub); font-size:14px; margin:0 0 10px; }
 
   nav { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:5; }
   nav div { display:flex; max-width:640px; margin:0 auto; }
-  nav button { flex:1; border:none; border-radius:0; background:none; color:var(--sub); padding:14px 4px; font-size:14px; border-top:2px solid transparent; margin-top:-1px; }
+  nav button { flex:1; border:none; border-radius:0; background:none; color:var(--sub); padding:14px 2px; font-size:14px; white-space:nowrap; border-top:2px solid transparent; margin-top:-1px; }
   nav button.on { color:var(--ink); font-weight:600; border-top-color:var(--stamp); }
 
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:12px; }
@@ -80,6 +82,20 @@
   .row .go { color:var(--sub); font-size:13px; flex:none; }
   .row .go.new { color:var(--stamp); font-weight:600; }
 
+  .tag { font-size:13px; color:var(--sub); margin-top:4px; }
+  .sts { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  .sts button { flex:1; padding:8px 6px; font-size:15px; white-space:nowrap; }
+  .sts button.on { background:var(--btn); color:var(--btn-ink); border-color:var(--btn); }
+  .goal { padding:14px 0 12px; border-bottom:1px solid var(--rule); }
+  .goal > button { display:flex; gap:10px; align-items:baseline; width:100%; text-align:left; background:none; border:none; border-radius:0; padding:2px 0; min-height:44px; }
+  .goal > button b { flex:1; font-size:17px; line-height:1.5; overflow-wrap:anywhere; }
+  .goal > button span { font-size:13px; color:var(--sub); flex:none; }
+  .goal .sub { display:block; width:100%; text-align:left; border:none; border-left:3px solid var(--line); border-radius:0; background:none; padding:6px 0 6px 12px; font-size:15px; margin-top:4px; }
+  .goal .sub small { color:var(--sub); }
+  .add { display:grid; gap:8px; margin-bottom:8px; }
+  .add textarea { min-height:64px; }
+  select { width:100%; font:inherit; font-size:16px; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-height:44px; }
+
   .year { display:flex; align-items:baseline; gap:10px; margin:22px 0 12px; }
   .year strong { font-size:44px; line-height:1; font-variant-numeric:tabular-nums; }
   .year span { font-size:15px; }
@@ -110,7 +126,7 @@
 <section id="login" class="hidden">
   <header><h1>Re-mind</h1></header>
   <main>
-    <p>本で決めたこと、やった？</p>
+    <p>決めたこと、やった？</p>
     <form id="loginForm">
       <label for="lEmail">メール</label><input id="lEmail" type="email" autocomplete="username" required>
       <label for="lPass">パスワード</label><input id="lPass" type="password" autocomplete="current-password" required>
@@ -125,7 +141,7 @@
   <header><h1>Re-mind</h1><button data-act="settings">設定</button></header>
   <main id="view" aria-live="polite"></main>
   <nav><div>
-    <button data-tab="now">いま</button><button data-tab="books">読んだ本</button><button data-tab="changed">変わったこと</button>
+    <button data-tab="now">いま</button><button data-tab="books">本</button><button data-tab="goals">目標</button><button data-tab="ideas">改善</button><button data-tab="changed">続いた</button>
   </div></nav>
 </section>
 
@@ -148,14 +164,14 @@ const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem("rm_" + k)
 for (const t of ["gesturestart", "gesturechange", "dblclick"]) document.addEventListener(t, e => e.preventDefault(), { passive:false });
 
 function toast(t, ms = 2800) {
-  const e = $("toast"); e.textContent = t;
+  const e = $("toast"); e.textContent = t; e.classList.toggle("up", dlg.open); // 下から出る画面のボタンを隠さない
   // ダイアログより手前に出す
   try { e.hidePopover(); } catch {} try { e.showPopover(); } catch {}
   clearTimeout(e._t); e._t = setTimeout(() => { try { e.hidePopover(); } catch {} }, ms);
 }
 
 // ===== 状態 =====
-let home = LS.get("home", null);   // { today, books, actions }
+let home = LS.get("home", null);   // { today, books, actions, goals }
 let tab = "now", q = "", loadedAt = 0, loading = false, loadErr = "", pressed = "";
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const days = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
@@ -164,8 +180,16 @@ const act = id => home?.actions.find(a => a.id === id);
 const active = a => a.status === "trying" || a.status === "continuing";
 const isDue = a => active(a) && a.next_check <= today();
 const actionOf = bookId => home?.actions.find(a => a.book_id === bookId && a.status !== "dropped");
+const goals = () => home?.goals?.items || [];
+const goal = id => goals().find(g => g.id === id);
+const goalDue = g => home.goals.current && g.open && !g.muted && g.next_check && g.next_check <= today();
+const isIdea = a => a.kind === "idea";
+// カードの上に小さく出す「どこから来たか」
+const from = a => a.book_title || (isIdea(a) ? "日々の改善" : a.goal_title || "");
+const goalTag = a => a.book_title && a.goal_title ? `<div class="tag">目標：${esc(a.goal_title)}</div>` : "";
 const lastYes = a => [...(a.checks || [])].reverse().find(c => c.answer === "yes");
 const ANS = { yes:"続いてる", some:"やったけど止まった", no:"やってない" };
+const GANS = { yes:"進んでる", stuck:"止まってる", done:"達成した" };
 
 // ===== サーバー =====
 async function api(body) {
@@ -192,6 +216,7 @@ function put(item) {
   if (i >= 0) home.actions[i] = item; else home.actions.unshift(item);
   LS.set("home", home); render();
 }
+function putGoals(g) { home.goals = g; LS.set("home", home); render(); }
 // ボタンを押している間の二度押しを防ぐ
 async function busy(btn, label, fn) {
   const old = btn.textContent; btn.disabled = true; btn.textContent = label;
@@ -209,10 +234,10 @@ function stamps(a) {
     : `<div class="st">${t}</div>`).join("")}</div>`;
 }
 const card = a => `<button class="card open" data-act="item" data-id="${esc(a.id)}"><div>
-  <div class="bk">${esc(a.book_title)}</div><p class="act">${esc(a.action)}</p>
+  <div class="bk">${esc(from(a))}</div><p class="act">${esc(a.action)}</p>${goalTag(a)}
   <div class="when">${active(a) ? `あと${days(a.next_check)}日（${md(a.next_check)}に聞きます）` : a.status === "habit" ? "身についた" : ""}</div></div>${stamps(a)}</button>`;
 const askCard = a => `<div class="card ask" data-ask="${esc(a.id)}">
-  <div class="bk">${esc(a.book_title)}</div><p class="act">${esc(a.action)}</p>
+  <div class="bk">${esc(from(a))}</div><p class="act">${esc(a.action)}</p>${goalTag(a)}
   <div class="qq">${a.status === "continuing" ? "まだ続いてる？" : "やった？ 続いてる？"}</div>
   <input data-note maxlength="500" placeholder="ひとこと（なくてもOK）" aria-label="ひとこと">
   <div class="ans">
@@ -220,6 +245,22 @@ const askCard = a => `<div class="card ask" data-ask="${esc(a.id)}">
     <button data-act="answer" data-id="${esc(a.id)}" data-v="some">やったけど止まった</button>
     <button data-act="answer" data-id="${esc(a.id)}" data-v="no">やってない</button>
   </div></div>`;
+const askGoal = g => `<div class="card ask" data-ask="${esc(g.id)}">
+  <div class="bk">${esc(home.goals.year)}年の目標</div><p class="act">${esc(g.title)}</p>${readCount(g)}
+  <div class="qq">最近どう？</div>
+  <input data-note maxlength="500" placeholder="ひとこと（なくてもOK）" aria-label="ひとこと">
+  <div class="ans">
+    <button class="yes" data-act="goalAnswer" data-id="${esc(g.id)}" data-v="yes">進んでる</button>
+    <button data-act="goalAnswer" data-id="${esc(g.id)}" data-v="stuck">止まってる</button>
+    <button data-act="goalAnswer" data-id="${esc(g.id)}" data-v="done">達成した（Notionも完了にする）</button>
+  </div></div>`;
+// 「読書30」のような目標には、今年読み終えた冊数を添える
+function readCount(g) {
+  if (!/^読書\s*\d+/.test(g.title.normalize("NFKC"))) return "";
+  return `<div class="tag">${esc(home.goals.year)}年に読み終えた本：${home.books.filter(b => b.finish.startsWith(home.goals.year)).length}冊</div>`;
+}
+const restRow = a => `<button class="row" data-act="item" data-id="${esc(a.id)}"><div>${esc(a.action)}<br><small>${esc(from(a))}</small></div><span class="go">見る</span></button>`;
+const byNext = (a, b) => a.next_check < b.next_check ? -1 : 1;
 const bookRow = b => {
   const a = actionOf(b.id);
   return `<button class="row" data-act="book" data-id="${esc(b.id)}"><div><b>${esc(b.title)}</b>
@@ -237,19 +278,24 @@ function render() {
   }
   if (tab === "now") v.innerHTML = nowView();
   if (tab === "books") { v.innerHTML = `<input id="bq" type="search" placeholder="書名・著者で探す" aria-label="書名・著者で探す" value="${esc(q)}"><div id="bl"></div>`; bookList(); $("bq").oninput = e => { q = e.target.value; bookList(); }; }
+  if (tab === "goals") v.innerHTML = goalsView();
+  if (tab === "ideas") {
+    v.innerHTML = ideasView();
+    const t = $("ideaText"); t.value = LS.get("idea", ""); t.oninput = () => LS.set("idea", t.value); // 書きかけを残す
+  }
   if (tab === "changed") v.innerHTML = changedView();
 }
 function nowView() {
-  const due = home.actions.filter(isDue).sort((a, b) => a.next_check < b.next_check ? -1 : 1);
-  const go = home.actions.filter(a => active(a) && !isDue(a)).sort((a, b) => a.next_check < b.next_check ? -1 : 1);
-  const rest = home.actions.filter(a => a.status === "paused");
-  const from = new Date(Date.parse(today()) - 45 * 864e5).toISOString().slice(0, 10);
-  const fresh = home.books.filter(b => !b.novel && b.finish >= from && !home.actions.some(a => a.book_id === b.id)).slice(0, 3);
-  let h = due.map(askCard).join("");
+  const due = home.actions.filter(isDue).sort(byNext), gdue = goals().filter(goalDue).sort(byNext);
+  const go = home.actions.filter(a => active(a) && !isDue(a) && !isIdea(a)).sort(byNext);
+  const rest = home.actions.filter(a => a.status === "paused" && !isIdea(a));
+  const since = new Date(Date.parse(today()) - 45 * 864e5).toISOString().slice(0, 10);
+  const fresh = home.books.filter(b => !b.novel && b.finish >= since && !home.actions.some(a => a.book_id === b.id)).slice(0, 3);
+  let h = due.map(askCard).join("") + gdue.map(askGoal).join("");
   if (go.length) h += `<h2>いま、やってみていること</h2>` + go.map(card).join("");
-  if (!due.length && !go.length) h += `<div class="empty">まだ何も決めていません。読み終えた本から「やってみること」を1つだけ決めると、2週間後に「やった？」と聞きます。${fresh.length ? "" : `<br><button data-act="tab" data-v="books">本を選ぶ</button>`}</div>`;
+  if (!due.length && !gdue.length && !go.length) h += `<div class="empty">まだ何も決めていません。読み終えた本や目標から「やってみること」を1つだけ決めると、2週間後に「やった？」と聞きます。${fresh.length ? "" : `<br><button data-act="tab" data-v="books">本を選ぶ</button>`}</div>`;
   if (fresh.length) h += `<h2>最近読み終えた本</h2>` + fresh.map(bookRow).join("");
-  if (rest.length) h += `<h2>お休み中</h2>` + rest.map(a => `<button class="row" data-act="item" data-id="${esc(a.id)}"><div>${esc(a.action)}<br><small>${esc(a.book_title)}</small></div><span class="go">見る</span></button>`).join("");
+  if (rest.length) h += `<h2>お休み中</h2>` + rest.map(restRow).join("");
   return h;
 }
 function bookList() {
@@ -263,6 +309,34 @@ function bookList() {
   }
   $("bl").innerHTML = h || `<p class="note" style="margin-top:16px">${k ? "見つかりませんでした。" : "読み終えた日（Finish Day）の入った本が、Book Listにまだありません。"}</p>`;
 }
+function goalsView() {
+  const G = home.goals;
+  if (!G || G.error) return `<div class="empty">${esc(G?.error || "目標を読み込んでいます…")}<br><button data-act="reload">もう一度読み込む</button></div>`;
+  const row = g => {
+    const as = home.actions.filter(a => a.goal_id === g.id && a.status !== "dropped");
+    return `<div class="goal"><button data-act="goal" data-id="${esc(g.id)}"><b>${esc(g.title)}</b><span>${esc(g.status)}</span></button>${readCount(g)}
+      ${as.map(a => `<button class="sub" data-act="item" data-id="${esc(a.id)}">${esc(a.action)} <small>${ST[a.status]}</small></button>`).join("")}</div>`;
+  };
+  const open = G.items.filter(g => g.open), done = G.items.filter(g => !g.open);
+  return `<h2>${esc(G.year)}年の目標</h2>
+    ${G.current ? "" : `<div class="empty" style="margin-bottom:8px">今年の目標はまだありません。NotionのYearly Goalsに「${today().slice(0, 4)}」というデータベースを作ると、自動で切り替わります。</div>`}
+    ${open.map(row).join("") || `<p class="note">進める目標はありません。</p>`}
+    ${done.length ? `<h2>完了（${done.length}）</h2>${done.map(row).join("")}` : ""}
+    <p class="note" style="margin-top:16px">${G.current ? "完了していない目標には、月に1回「最近どう？」と聞きます。" : ""}${notionLink(G.url)}</p>`;
+}
+function ideasView() {
+  const all = home.actions.filter(isIdea), sec = (t, l, f) => l.length ? `<h2>${t}</h2>${l.map(f).join("")}` : "";
+  return `<h2>日々の改善・思いつき</h2>
+    <div class="add"><textarea id="ideaText" maxlength="200" aria-label="改善したいこと・思いついたこと" placeholder="改善したいこと、思いついたこと"></textarea>
+      <button class="primary" data-act="ideaSave">書いておく（2週間後に聞く）</button>
+      <button data-act="ideaAi">AIに小さくしてもらう</button><div class="ideas" id="ideaIdeas"></div></div>
+    ${all.length ? "" : `<p class="note">年が変わっても消えずに残ります。</p>`}
+    ${sec("いま聞いていること", all.filter(isDue).sort(byNext), askCard)}
+    ${sec("やってみていること", all.filter(a => active(a) && !isDue(a)).sort(byNext), card)}
+    ${sec("身についたこと", all.filter(a => a.status === "habit"), card)}
+    ${sec("お休み中", all.filter(a => a.status === "paused"), restRow)}`;
+}
+const ST = { trying:"実行中", continuing:"続いてる", habit:"身についた", paused:"お休み中", dropped:"やめたこと" };
 function changedView() {
   const list = home.actions.filter(a => a.status === "continuing" || a.status === "habit")
     .map(a => ({ a, at: lastYes(a)?.at || a.updated_at.slice(0, 10) })).sort((x, y) => x.at < y.at ? 1 : -1);
@@ -270,7 +344,7 @@ function changedView() {
   let h = "", y = "";
   for (const { a, at } of list) {
     const ay = at.slice(0, 4);
-    if (ay !== y) { y = ay; h += `<div class="year"><strong>${list.filter(x => x.at.startsWith(y)).length}</strong><span>${y}年の本で変わったこと</span></div>`; }
+    if (ay !== y) { y = ay; h += `<div class="year"><strong>${list.filter(x => x.at.startsWith(y)).length}</strong><span>${y}年に変わったこと</span></div>`; }
     h += card(a);
   }
   return h;
@@ -288,18 +362,23 @@ const closeDlg = () => { sheet++; if (dlg.open) dlg.close(); };
 dlg.addEventListener("click", e => { if (e.target === dlg && !$("dText")?.value.trim()) closeDlg(); });
 const notionLink = u => /^https:\/\//.test(u || "") ? `<a href="${esc(u)}" target="_blank" rel="noopener">Notionで開く</a>` : "";
 
-let editing = null; // { book, id, source, retry }
+let editing = null; // { kind, book, goal, id, source, retry }
 async function openDecide(ctx) {
   editing = ctx;
-  const b = ctx.book;
+  const b = ctx.book, kind = ctx.kind;
+  // 本から決めるときは、どの目標のためかを選べる（選ばなくてもいい）
+  const list = home.goals?.error ? [] : goals().filter(g => g.open || g.id === ctx.goal?.id);
+  if (ctx.goal?.id && !list.some(g => g.id === ctx.goal.id)) list.unshift(ctx.goal);
   const my = openDlg(ctx.id ? "書き直す" : "やってみることを決める", `
-    <p class="dt">${esc(b.title)}</p>${notionLink(b.url)}
-    <div id="dNotes"><p class="note" style="margin-top:12px">感想を読み込んでいます…</p></div>
+    ${b ? `<p class="dt">${esc(b.title)}</p>${notionLink(b.url)}<div id="dNotes"><p class="note" style="margin-top:12px">感想を読み込んでいます…</p></div>`
+      : kind === "goal" ? `<p class="note" style="margin:0">${esc(home.goals?.year || "")}年の目標</p><p class="dt" style="font-family:inherit">${esc(ctx.goal.title)}</p>` : ""}
+    ${kind === "book" && list.length ? `<label for="dGoal">どの目標のため？（選ばなくてもOK）</label><select id="dGoal"><option value="">選ばない</option>${list.map(g => `<option value="${esc(g.id)}" ${g.id === ctx.goal?.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select>` : ""}
     <label for="dText">やってみること（1つだけ）</label>
     <textarea id="dText" maxlength="200" placeholder="例：朝の通勤の車で、今日決めることを1つ声に出す">${esc(ctx.text || "")}</textarea>
-    <button id="dAi" data-act="suggest" style="width:100%;margin-top:8px">AIに小さくしてもらう</button>
+    <button id="dAi" data-act="suggest" style="width:100%;margin-top:8px">${kind === "goal" && !ctx.id ? "AIに案を出してもらう" : "AIに小さくしてもらう"}</button>
     <div class="ideas" id="dIdeas"></div>
     <div class="btns"><button class="primary" data-act="save">${ctx.retry ? "これでもう一度（2週間後に聞く）" : ctx.id ? "保存" : "決める（2週間後に聞く）"}</button></div>`);
+  if (!b) return;
   let html = "";
   try {
     const d = await api({ action:"bookDetail", pageId:b.id });
@@ -311,12 +390,30 @@ async function openDecide(ctx) {
   } catch (e) { html = `<p class="note" style="margin-top:12px">感想を読めませんでした（${esc(e.message)}）。このまま書いて決められます。</p>`; }
   if (my === sheet) $("dNotes").innerHTML = html;
 }
+// いま選んでいる目標
+function pickedGoal() {
+  const el = $("dGoal"); if (!el) return editing.goal || null;
+  return el.value ? { id:el.value, title:el.selectedOptions[0].textContent } : null;
+}
+function openGoal(g) {
+  const as = home.actions.filter(a => a.goal_id === g.id && a.status !== "dropped");
+  const hist = (g.checks || []).map(c => `<li>${md(c.at)}　${GANS[c.answer] || ""}${c.note ? `<br>${esc(c.note)}` : ""}</li>`).join("");
+  openDlg(`${home.goals.year}年の目標`, `
+    <p class="dt" style="font-family:inherit">${esc(g.title)}</p>${notionLink(g.url)}${readCount(g)}
+    <label>ステータス（Notionにも反映します）</label>
+    <div class="sts">${home.goals.statuses.map(x => `<button class="${x === g.status ? "on" : ""}" aria-pressed="${x === g.status}" data-act="goalStatus" data-id="${esc(g.id)}" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+    ${as.length ? `<label>この目標のためにやってみていること</label>${as.map(a => `<button class="row" data-act="item" data-id="${esc(a.id)}"><div>${esc(a.action)}${a.book_title ? `<br><small>${esc(a.book_title)}</small>` : ""}</div><span class="go">${ST[a.status]}</span></button>`).join("")}` : ""}
+    ${hist ? `<label>これまで</label><ul class="hist">${hist}</ul>` : ""}
+    ${g.open ? `<div class="btns"><button class="primary" data-act="goalDecide" data-id="${esc(g.id)}">この目標のために1つ決める</button></div>` : ""}
+    ${g.open && home.goals.current ? `<p class="note" style="margin-top:14px">${g.muted ? "この目標には聞きません。" : goalDue(g) ? "いま「最近どう？」と聞いています。" : g.next_check ? `${md(g.next_check)}に「最近どう？」と聞きます。` : ""}
+      <button class="text" data-act="goalMute" data-id="${esc(g.id)}" data-v="${g.muted ? "" : "1"}">${g.muted ? "また聞く" : "聞くのをやめる"}</button></p>` : ""}`);
+}
 function openItem(a) {
   const hist = (a.checks || []).map(c => `<li>${md(c.at)}　${ANS[c.answer] || ""}${c.note ? `<br>${esc(c.note)}` : ""}</li>`).join("");
   const paused = a.status === "paused" || a.status === "dropped";
-  openDlg({ trying:"実行中", continuing:"続いてる", habit:"身についた", paused:"お休み中", dropped:"やめたこと" }[a.status], `
-    <p class="bk" style="margin:0;font-family:var(--book);color:var(--sub)">${esc(a.book_title)}</p>
-    <p class="dt" style="font-family:inherit;margin:4px 0 8px">${esc(a.action)}</p>${notionLink(a.book_url)}
+  openDlg(ST[a.status], `
+    <p class="bk" style="margin:0;font-family:var(--book);color:var(--sub)">${esc(from(a))}</p>
+    <p class="dt" style="font-family:inherit;margin:4px 0 8px">${esc(a.action)}</p>${goalTag(a)}${notionLink(a.book_url)}
     ${a.source ? `<label>このとき書いていた感想</label><div class="quote">${esc(a.source)}</div>` : ""}
     <label>これまで</label><ul class="hist"><li>${md(new Date(Date.parse(a.created_at) + 9 * 3600e3).toISOString().slice(0, 10))}　決めた</li>${hist}${active(a) ? `<li>${md(a.next_check)}　${isDue(a) ? "いま聞いています" : "に聞きます"}</li>` : ""}</ul>
     <div class="btns">
@@ -336,16 +433,39 @@ function openSettings() {
 }
 
 // ===== 操作 =====
+const ctxOf = a => ({ id:a.id, kind:a.kind, text:a.action, book:a.book_id ? { id:a.book_id, title:a.book_title, url:a.book_url } : null, goal:a.goal_id ? { id:a.goal_id, title:a.goal_title } : null });
 const ACTS = {
   close: closeDlg, settings: openSettings,
   tab: b => { tab = b.dataset.v; render(); scrollTo(0, 0); },
   reload: b => busy(b, "読み込み中…", async () => { await load(); if (!loadErr) { closeDlg(); toast("読み直しました"); } }),
   item: b => { const a = act(b.dataset.id); if (a) openItem(a); },
-  book: b => { const a = actionOf(b.dataset.id); if (a) return openItem(a); const k = home.books.find(x => x.id === b.dataset.id); if (k) openDecide({ book:k }); },
-  edit: b => { const a = act(b.dataset.id); openDecide({ id:a.id, text:a.action, book:{ id:a.book_id, title:a.book_title, url:a.book_url } }); },
-  smaller: b => { const a = act(b.dataset.id); openDecide({ id:a.id, retry:true, text:a.action, book:{ id:a.book_id, title:a.book_title, url:a.book_url } }); },
+  book: b => { const a = actionOf(b.dataset.id); if (a) return openItem(a); const k = home.books.find(x => x.id === b.dataset.id); if (k) openDecide({ kind:"book", book:k }); },
+  goal: b => { const g = goal(b.dataset.id); if (g) openGoal(g); },
+  goalDecide: b => { const g = goal(b.dataset.id); if (g) openDecide({ kind:"goal", goal:{ id:g.id, title:g.title } }); },
+  goalStatus: b => busy(b, "…", async () => { const { goals:G } = await api({ action:"goalStatus", id:b.dataset.id, status:b.dataset.v }); putGoals(G); const g = goal(b.dataset.id); if (g && dlg.open) openGoal(g); toast(`Notionも「${b.dataset.v}」にしました`); }),
+  goalMute: b => busy(b, "…", async () => { const { goals:G } = await api({ action:"goalMute", id:b.dataset.id, mute:!!b.dataset.v }); putGoals(G); const g = goal(b.dataset.id); if (g && dlg.open) openGoal(g); }),
+  goalAnswer: b => {
+    const box = b.closest("[data-ask]"), v = b.dataset.v, id = b.dataset.id;
+    box.querySelectorAll("button").forEach(x => x.disabled = true);
+    return api({ action:"goalCheck", id, answer:v, note:box.querySelector("[data-note]").value.trim() }).then(({ goals:G }) => {
+      putGoals(G); const g = goal(id);
+      if (v === "stuck") { openDecide({ kind:"goal", goal:{ id:g.id, title:g.title } }); toast("小さいことを1つだけ決めてみませんか", 4000); }
+      else toast(v === "done" ? "達成、おめでとうございます。Notionも完了にしました" : `いいですね。${md(g.next_check)}にまた聞きます`, 4000);
+    }).catch(e => { toast(e.message, 4500); box.querySelectorAll("button").forEach(x => x.disabled = false); });
+  },
+  ideaSave: b => {
+    const text = $("ideaText").value.trim(); if (!text) { $("ideaText").focus(); return toast("改善したいことを書いてください"); }
+    return busy(b, "保存中…", async () => { const { item } = await api({ action:"save", kind:"idea", action_text:text }); LS.del("idea"); put(item); toast(`書いておきました。${md(item.next_check)}に聞きます`); });
+  },
+  ideaAi: b => {
+    const text = $("ideaText").value.trim(); if (!text) { $("ideaText").focus(); return toast("先に、改善したいことを書いてください"); }
+    return busy(b, "考えています…", async () => { const d = await api({ action:"suggest", draft:text }); if ($("ideaIdeas")) $("ideaIdeas").innerHTML = d.ideas.map(t => `<button data-act="ideaPick">${esc(t)}</button>`).join(""); });
+  },
+  ideaPick: b => { $("ideaText").value = b.textContent; LS.set("idea", b.textContent); $("ideaIdeas").innerHTML = ""; },
+  edit: b => { const a = act(b.dataset.id); openDecide(ctxOf(a)); },
+  smaller: b => { const a = act(b.dataset.id); openDecide({ ...ctxOf(a), retry:true }); },
   suggest: b => { const my = sheet; return busy(b, "考えています…", async () => {
-    const d = await api({ action:"suggest", pageId:editing.book.id, title:editing.book.title, draft:$("dText").value.trim() });
+    const d = await api({ action:"suggest", pageId:editing.book?.id, title:editing.book?.title, goal:pickedGoal()?.title, draft:$("dText").value.trim() });
     if (my === sheet) $("dIdeas").innerHTML = d.ideas.map(t => `<button data-act="pick">${esc(t)}</button>`).join("");
   }); },
   pick: b => { $("dText").value = b.textContent; $("dText").scrollIntoView({ block:"center" }); },
@@ -353,9 +473,9 @@ const ACTS = {
     const text = $("dText").value.trim(), c = editing;
     if (!text) { $("dText").focus(); return toast("やってみることを書いてください"); }
     return busy(b, "保存中…", async () => {
-      let { item } = await api(c.id ? { action:"save", id:c.id, action_text:text } : { action:"save", book:c.book, source:c.source || "", action_text:text });
+      let { item } = await api({ action:"save", goal:pickedGoal(), action_text:text, ...(c.id ? { id:c.id } : { kind:c.kind, book:c.book, source:c.source || "" }) });
       if (c.retry) ({ item } = await api({ action:"retry", id:c.id }));
-      closeDlg(); if (!c.id) tab = "now"; put(item);
+      closeDlg(); if (!c.id && c.kind === "book") tab = "now"; put(item);
       toast(c.id && !c.retry ? "書き直しました" : `決めました。${md(item.next_check)}に聞きます`);
     });
   },
@@ -370,7 +490,7 @@ const ACTS = {
     }).catch(e => { toast(e.message, 4500); box.querySelectorAll("button").forEach(x => x.disabled = false); });
   },
   retry: b => busy(b, "保存中…", async () => { const { item } = await api({ action:"retry", id:b.dataset.id }); closeDlg(); put(item); toast(`${md(item.next_check)}に聞きます`); }),
-  drop: b => busy(b, "保存中…", async () => { const { item } = await api({ action:"drop", id:b.dataset.id }); closeDlg(); put(item); toast("やめました。この本で別のことを決められます"); }),
+  drop: b => busy(b, "保存中…", async () => { const { item } = await api({ action:"drop", id:b.dataset.id }); closeDlg(); put(item); toast(item.book_id ? "やめました。この本で別のことを決められます" : "やめました"); }),
   remove: b => { if (!confirm("この記録を消しますか？元に戻せません。")) return;
     return busy(b, "消しています…", async () => { await api({ action:"remove", id:b.dataset.id }); home.actions = home.actions.filter(a => a.id !== b.dataset.id); LS.set("home", home); closeDlg(); render(); toast("消しました"); }); },
   pushTest: b => busy(b, "送っています…", async () => { const r = await api({ action:"pushTest" }); toast(r.sent ? "テスト通知を送りました" : "送り先がありません。通知を一度オフにしてからオンにしてください", 4000); }),
@@ -390,7 +510,7 @@ if ("serviceWorker" in navigator) {
 const b64u = s => Uint8Array.from(atob((s + "=".repeat((4 - s.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 const curSub = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
 function notifyUI(on, note) { if (!$("nOn")) return; $("nOn").checked = on; $("nTest").classList.toggle("hidden", !on); $("nNote").textContent = note; }
-const N_ON = "2週間後と、続いていたらさらに4週間後に聞きます。読み終えた本があれば、決めるお誘いも届きます。", N_OFF = "オンにすると、聞く日の夜に「やった？」と届きます。";
+const N_ON = "決めてから2週間後と、続いていたらさらに4週間後に聞きます。今年の目標には月1回聞きます。読み終えた本があれば、決めるお誘いも届きます。", N_OFF = "オンにすると、聞く日の夜に「やった？」と届きます。";
 async function refreshNotify(my) {
   if (!canPush()) return notifyUI(false, "共有メニューの「ホーム画面に追加」で入れたRe-mindから開くと、通知を設定できます。");
   let on = false;
@@ -412,16 +532,19 @@ async function toggleNotify() {
   if ($("nOn")) $("nOn").disabled = false;
 }
 
-// ===== 通知から開いたとき（?check=ID / ?book=ID） =====
+// ===== 通知から開いたとき（?check=ID / ?goal=ID / ?book=ID） =====
 let pending = location.search;
 function route() {
   if (!home || loadErr) return;
   const p = new URL(pending, location.href).searchParams; pending = "";
   history.replaceState(null, "", location.pathname);
-  const a = act(p.get("check"));
+  const a = act(p.get("check")), g = goal(p.get("goal"));
   if (a) {
     closeDlg(); tab = "now"; render();
     if (isDue(a)) document.querySelector(`[data-ask="${CSS.escape(a.id)}"]`)?.scrollIntoView({ block:"center" }); else openItem(a);
+  } else if (g) {
+    closeDlg(); tab = goalDue(g) ? "now" : "goals"; render();
+    if (goalDue(g)) document.querySelector(`[data-ask="${CSS.escape(g.id)}"]`)?.scrollIntoView({ block:"center" }); else openGoal(g);
   } else if (p.get("book")) ACTS.book({ dataset:{ id:p.get("book") } });
 }
 
