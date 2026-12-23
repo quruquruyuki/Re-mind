@@ -5,143 +5,140 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Re-mind">
-<meta name="theme-color" content="#f3f6f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141a24" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
 <title>Re-mind</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <style>
+  /* Notion風：白地・細い線・色つきタグ */
   :root {
-    --bg:#f3f6f8; --card:#fff; --ink:#1d2940; --sub:#5d6a80; --line:#d5dee8; --rule:#e4ebf2;
-    --stamp:#c93a2b; --stamp-soft:#fbeae7; --btn:#1d2940; --btn-ink:#fff; --shade:rgba(20,30,50,.4);
-    --book:"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif;
+    --bg:#fff; --soft:#f7f6f3; --press:#efeeec; --ink:#37352f; --sub:#73716d; --line:#e9e9e7; --edge:#dcdbd8;
+    --blue:#1f78d1; --red:#c4413c; --shade:rgba(15,15,15,.4); --pop:#fff;
+    --t-gray:#e9e8e6; --i-gray:#4b4a47; --t-blue:#d3e5ef; --i-blue:#183b56; --t-green:#dbeddb; --i-green:#1c3829;
+    --t-purple:#e8deee; --i-purple:#412454; --t-yellow:#fdecc8; --i-yellow:#402c1b;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#141a24; --card:#1d2532; --ink:#e8edf5; --sub:#9aa8bd; --line:#323d4f; --rule:#283243;
-      --stamp:#f0705f; --stamp-soft:#3a2525; --btn:#e8edf5; --btn-ink:#141a24; --shade:rgba(0,0,0,.6); }
+    :root { --bg:#191919; --soft:#252525; --press:#2f2f2f; --ink:#e0dfdc; --sub:#9b9a97; --line:#2f2f2f; --edge:#434343;
+      --blue:#2f80d0; --red:#e8716b; --shade:rgba(0,0,0,.6); --pop:#202020;
+      --t-gray:#373737; --i-gray:#d4d3d0; --t-blue:#28456c; --i-blue:#d5e4f7; --t-green:#2b593f; --i-green:#d7eee0;
+      --t-purple:#492f64; --i-purple:#e6daf2; --t-yellow:#5c4420; --i-yellow:#f6e3c0; }
   }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { touch-action:manipulation; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans CJK JP",sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans CJK JP",sans-serif; }
   .hidden { display:none !important; }
-  button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; min-height:44px; }
-  button.primary { background:var(--btn); color:var(--btn-ink); border-color:var(--btn); font-weight:600; }
-  button.text { border:none; background:none; color:var(--sub); padding:8px 6px; font-size:14px; }
-  button.danger { color:var(--stamp); }
+  button { font:inherit; color:inherit; background:none; border:1px solid var(--edge); border-radius:6px; padding:9px 12px; min-height:44px; }
+  button:active { background:var(--press); }
+  button.primary { background:var(--blue); color:#fff; border-color:transparent; font-weight:500; }
+  button.primary:active { filter:brightness(.92); }
+  button.text { border:none; color:var(--sub); padding:8px 6px; font-size:14px; }
+  button.danger { color:var(--red); }
   button:disabled { opacity:.45; }
-  button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline:2px solid var(--stamp); outline-offset:2px; }
-  textarea, input { width:100%; font:16px/1.6 inherit; font-family:inherit; font-size:16px; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-  textarea { min-height:88px; resize:vertical; }
-  label { display:block; font-size:14px; color:var(--sub); margin:14px 0 4px; }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+  textarea, input, select { width:100%; font-family:inherit; font-size:16px; line-height:1.5; color:inherit; background:var(--bg); border:1px solid var(--edge); border-radius:6px; padding:9px 10px; }
+  select { min-height:44px; }
+  textarea { min-height:80px; resize:vertical; }
+  ::placeholder { color:var(--sub); opacity:.8; }
+  label { display:block; font-size:14px; color:var(--sub); margin:16px 0 5px; }
+  a { color:inherit; text-decoration-color:var(--sub); text-underline-offset:3px; }
 
-  header { padding:calc(env(safe-area-inset-top) + 14px) 18px 6px; display:flex; align-items:center; max-width:640px; margin:0 auto; }
-  header h1 { flex:1; margin:0; font-size:20px; letter-spacing:.02em; }
-  header button { border:none; background:none; font-size:14px; color:var(--sub); padding:8px 0 8px 12px; }
-  main { max-width:640px; margin:0 auto; padding:6px 18px calc(env(safe-area-inset-bottom) + 96px); }
-  h2 { font-size:15px; margin:28px 0 10px; }
-  h2:first-child { margin-top:12px; }
-  main a { color:inherit; }
-  #toast.up { top:calc(env(safe-area-inset-top) + 12px); bottom:auto; }
-  .note { color:var(--sub); font-size:14px; margin:0 0 10px; }
+  header { position:sticky; top:0; z-index:4; background:var(--bg); padding:calc(env(safe-area-inset-top) + 4px) 18px 0; display:flex; align-items:center; max-width:680px; margin:0 auto; font-size:14px; }
+  header > span { flex:1; } header i { font-style:normal; color:var(--sub); margin:0 5px; }
+  header button { border:none; font-size:14px; color:var(--sub); padding:8px 0 8px 12px; }
+  main { max-width:680px; margin:0 auto; padding:10px 18px calc(env(safe-area-inset-bottom) + 96px); }
+  .ph { margin:4px 0 14px; }
+  .ph .em { font-size:44px; line-height:1.15; }
+  .ph h1 { font-size:30px; line-height:1.25; margin:6px 0 0; font-weight:700; }
+  .ph p { margin:4px 0 0; color:var(--sub); font-size:14px; }
+  h2 { font-size:18px; font-weight:600; margin:28px 0 4px; }
+  h2 small { font-size:14px; font-weight:400; color:var(--sub); margin-left:6px; }
+  .note { color:var(--sub); font-size:14px; margin:6px 0 10px; }
+  main a { font-size:14px; }
 
-  nav { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:5; }
-  nav div { display:flex; max-width:640px; margin:0 auto; }
-  nav button { flex:1; border:none; border-radius:0; background:none; color:var(--sub); padding:14px 2px; font-size:14px; white-space:nowrap; border-top:2px solid transparent; margin-top:-1px; }
-  nav button.on { color:var(--ink); font-weight:600; border-top-color:var(--stamp); }
+  nav { position:fixed; left:0; right:0; bottom:0; background:var(--bg); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:5; }
+  nav div { display:flex; max-width:680px; margin:0 auto; }
+  nav button { flex:1; border:none; border-radius:0; color:var(--sub); padding:7px 2px 6px; font-size:11px; line-height:1.3; white-space:nowrap; }
+  nav button span { display:block; font-size:20px; line-height:1.3; filter:grayscale(1); opacity:.55; }
+  nav button.on { color:var(--ink); font-weight:600; }
+  nav button.on span { filter:none; opacity:1; }
 
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:12px; }
-  .card .bk { font-family:var(--book); font-size:14px; color:var(--sub); overflow-wrap:anywhere; }
-  .card .act { font-size:18px; font-weight:600; line-height:1.55; margin:4px 0 0; overflow-wrap:anywhere; }
-  .card.open { display:flex; gap:12px; width:100%; text-align:left; align-items:center; }
-  .card.open > div:first-child { flex:1; min-width:0; }
-  .card.open .act { font-size:16px; }
-  .when { font-size:13px; color:var(--sub); margin-top:6px; }
+  /* データベースの1行 */
+  .row { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; border:none; border-bottom:1px solid var(--line); border-radius:0; padding:11px 0; }
+  .row > .ic { flex:none; width:22px; text-align:center; line-height:1.5; }
+  .row > div { flex:1; min-width:0; }
+  .row b { display:block; font-weight:500; line-height:1.5; overflow-wrap:anywhere; }
+  .props { display:flex; flex-wrap:wrap; gap:5px 7px; align-items:center; margin-top:4px; font-size:13px; color:var(--sub); }
+  .props > span { max-width:100%; overflow-wrap:anywhere; }
+  .pill { display:inline-block; border-radius:4px; padding:1px 7px; font-size:13px; line-height:1.55; background:var(--t-gray); color:var(--i-gray); white-space:nowrap; flex:none; }
+  .pill.blue { background:var(--t-blue); color:var(--i-blue); } .pill.green { background:var(--t-green); color:var(--i-green); }
+  .pill.purple { background:var(--t-purple); color:var(--i-purple); } .pill.yellow { background:var(--t-yellow); color:var(--i-yellow); }
+  .row > .pill { margin-top:2px; }
+  .row.sub { padding:8px 0 8px 32px; font-size:15px; } .row.sub b { font-weight:400; }
 
-  /* 聞く日のカード */
-  .ask { border:2px solid var(--ink); padding:20px 18px; }
-  .ask .qq { font-size:24px; font-weight:700; line-height:1.4; margin:14px 0 12px; }
-  .ans { display:grid; gap:8px; margin-top:10px; }
-  .ans button { text-align:left; padding:12px 14px; }
-  .ans button.yes { background:var(--stamp); border-color:var(--stamp); color:#fff; font-weight:600; }
-  @media (prefers-color-scheme: dark) { .ans button.yes { color:#141a24; } }
+  /* コールアウト（いま聞いていること） */
+  .ask { display:flex; gap:10px; background:var(--soft); border-radius:6px; padding:16px 14px; margin-bottom:10px; }
+  .ask > .ic { flex:none; font-size:20px; line-height:1.4; }
+  .ask > div { flex:1; min-width:0; }
+  .ask .act { font-size:17px; font-weight:600; margin:0; overflow-wrap:anywhere; }
+  .ask .qq { margin:14px 0 8px; font-weight:600; }
+  .ans { display:grid; gap:7px; margin-top:8px; }
+  .ans button { background:var(--bg); text-align:left; }
+  .ans button.primary { background:var(--blue); }
 
-  /* はんこ欄：2週間後と、さらに4週間後 */
-  .stamps { display:flex; gap:6px; flex:none; }
-  .st { width:44px; height:44px; border-radius:50%; border:1.5px dashed var(--line); display:grid; place-content:center; text-align:center; font-size:10px; line-height:1.25; color:var(--sub); }
-  .st.on { border:2px solid var(--stamp); color:var(--stamp); font-weight:700; transform:rotate(-9deg); }
-  .st.on + .st.on { transform:rotate(6deg); }
-  .press { animation:press .38s cubic-bezier(.2,1.3,.4,1); }
-  @keyframes press { from { transform:scale(2.1) rotate(8deg); opacity:0; } }
-  @media (prefers-reduced-motion: reduce) { .press { animation:none; } }
-
-  .row { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:none; border-bottom:1px solid var(--rule); border-radius:0; background:none; padding:12px 2px; }
-  .row div { flex:1; min-width:0; }
-  .row b { display:block; font-family:var(--book); font-weight:600; font-size:15px; line-height:1.5; overflow-wrap:anywhere; }
-  .row small { color:var(--sub); font-size:13px; }
-  .row .go { color:var(--sub); font-size:13px; flex:none; }
-  .row .go.new { color:var(--stamp); font-weight:600; }
-
-  .tag { font-size:13px; color:var(--sub); margin-top:4px; }
-  .sts { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
-  .sts button { flex:1; padding:8px 6px; font-size:15px; white-space:nowrap; }
-  .sts button.on { background:var(--btn); color:var(--btn-ink); border-color:var(--btn); }
-  .goal { padding:14px 0 12px; border-bottom:1px solid var(--rule); }
-  .goal > button { display:flex; gap:10px; align-items:baseline; width:100%; text-align:left; background:none; border:none; border-radius:0; padding:2px 0; min-height:44px; }
-  .goal > button b { flex:1; font-size:17px; line-height:1.5; overflow-wrap:anywhere; }
-  .goal > button span { font-size:13px; color:var(--sub); flex:none; }
-  .goal .sub { display:block; width:100%; text-align:left; border:none; border-left:3px solid var(--line); border-radius:0; background:none; padding:6px 0 6px 12px; font-size:15px; margin-top:4px; }
-  .goal .sub small { color:var(--sub); }
-  .add { display:grid; gap:8px; margin-bottom:8px; }
-  .add textarea { min-height:64px; }
-  select { width:100%; font:inherit; font-size:16px; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-height:44px; }
-
-  .year { display:flex; align-items:baseline; gap:10px; margin:22px 0 12px; }
-  .year strong { font-size:44px; line-height:1; font-variant-numeric:tabular-nums; }
-  .year span { font-size:15px; }
-
-  .empty { background:var(--card); border:1px dashed var(--line); border-radius:14px; padding:22px 18px; color:var(--sub); font-size:15px; }
-  .empty button { margin-top:12px; color:var(--ink); }
-  .quote { border-left:3px solid var(--line); padding:2px 0 2px 12px; margin:6px 0 0; font-size:15px; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .ideas button { display:block; width:100%; text-align:left; margin-top:8px; }
-  .hist { list-style:none; margin:6px 0 0; padding:0; font-size:14px; }
-  .hist li { padding:6px 0; border-bottom:1px solid var(--rule); overflow-wrap:anywhere; }
-  .btns { display:grid; gap:8px; margin-top:16px; }
+  .empty { background:var(--soft); border-radius:6px; padding:14px; color:var(--ink); font-size:15px; margin:8px 0; }
+  .empty button { margin-top:10px; background:var(--bg); }
+  .quote { border-left:3px solid var(--ink); padding:1px 0 1px 13px; margin:4px 0 0; font-size:15px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .ideas button { display:block; width:100%; text-align:left; margin-top:7px; background:var(--soft); border-color:transparent; }
+  .hist { list-style:none; margin:0; padding:0; font-size:15px; }
+  .hist li { padding:7px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+  .hist li time { color:var(--sub); display:inline-block; min-width:52px; }
+  .btns { display:grid; gap:8px; margin-top:18px; }
   .pair { display:flex; justify-content:space-between; margin-top:6px; }
+  .add { display:grid; gap:8px; margin:10px 0 8px; }
+  .add textarea { min-height:64px; }
+  .sts { display:flex; flex-wrap:wrap; gap:8px; }
+  .sts button { flex:1; padding:8px 6px; white-space:nowrap; }
+  .sts button.on { border:2px solid var(--blue); }
 
-  dialog { border:none; padding:0; color:inherit; background:var(--bg); width:100%; max-width:640px; margin:auto auto 0; border-radius:18px 18px 0 0; max-height:90dvh; overflow:hidden; }
+  /* ページのプロパティ欄 */
+  .pt { font-size:22px; font-weight:700; line-height:1.4; margin:0 0 8px; overflow-wrap:anywhere; }
+  .pr { display:flex; gap:10px; padding:5px 0; font-size:15px; }
+  .pr > span:first-child { flex:none; width:84px; color:var(--sub); }
+  .pr > span:last-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+
+  dialog { border:none; padding:0; color:inherit; background:var(--pop); width:100%; max-width:680px; margin:auto auto 0; border-radius:12px 12px 0 0; max-height:90dvh; overflow:hidden; }
   dialog[open] { display:flex; flex-direction:column; }
   dialog::backdrop { background:var(--shade); }
-  .dh { display:flex; align-items:center; padding:10px 18px 8px; border-bottom:1px solid var(--line); }
-  .dh b { flex:1; font-size:16px; }
-  .db { overflow-y:auto; overscroll-behavior:contain; padding:14px 18px calc(env(safe-area-inset-bottom) + 22px); }
-  .dt { font-family:var(--book); font-size:18px; font-weight:600; line-height:1.5; margin:0; overflow-wrap:anywhere; }
-  .db a { color:inherit; font-size:14px; }
+  .dh { display:flex; align-items:center; padding:6px 18px; border-bottom:1px solid var(--line); }
+  .dh b { flex:1; font-size:15px; font-weight:600; }
+  .db { overflow-y:auto; overscroll-behavior:contain; padding:16px 18px calc(env(safe-area-inset-bottom) + 22px); }
   .sw { display:flex; align-items:center; gap:12px; margin:6px 0; color:var(--ink); font-size:16px; }
-  .sw input { width:22px; height:22px; accent-color:var(--stamp); flex:none; }
-  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 76px); transform:translateX(-50%); width:max-content; max-width:88vw; background:var(--btn); color:var(--btn-ink); padding:10px 16px; border-radius:10px; font-size:14px; border:none; margin:0; inset-inline-end:auto; top:auto; }
+  .sw input { width:20px; height:20px; accent-color:var(--blue); flex:none; }
+  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 76px); transform:translateX(-50%); width:max-content; max-width:88vw; background:#2f2e2b; color:#fff; padding:10px 14px; border-radius:6px; font-size:14px; border:none; margin:0; inset-inline-end:auto; top:auto; }
+  #toast.up { top:calc(env(safe-area-inset-top) + 12px); bottom:auto; }
 </style>
 </head>
 <body>
 <section id="login" class="hidden">
-  <header><h1>Re-mind</h1></header>
-  <main>
-    <p>決めたこと、やった？</p>
+  <main style="padding-top:calc(env(safe-area-inset-top) + 40px)">
+    <div class="ph"><div class="em">📌</div><h1>Re-mind</h1><p>決めたこと、やった？</p></div>
     <form id="loginForm">
       <label for="lEmail">メール</label><input id="lEmail" type="email" autocomplete="username" required>
       <label for="lPass">パスワード</label><input id="lPass" type="password" autocomplete="current-password" required>
       <button class="primary" id="lBtn" style="width:100%;margin-top:18px">ログイン</button>
       <p class="note" style="margin-top:12px">ほかのアプリと同じアカウントです。</p>
-      <p id="lMsg" role="alert" style="color:var(--stamp)"></p>
+      <p id="lMsg" role="alert" style="color:var(--red)"></p>
     </form>
   </main>
 </section>
 
 <section id="app" class="hidden">
-  <header><h1>Re-mind</h1><button data-act="settings">設定</button></header>
+  <header><span id="crumb"></span><button data-act="settings">設定</button></header>
   <main id="view" aria-live="polite"></main>
   <nav><div>
-    <button data-tab="now">いま</button><button data-tab="books">本</button><button data-tab="goals">目標</button><button data-tab="ideas">改善</button><button data-tab="changed">続いた</button>
+    <button data-tab="now"><span>📌</span>いま</button><button data-tab="books"><span>📚</span>本</button><button data-tab="goals"><span>🏆</span>目標</button><button data-tab="ideas"><span>💡</span>改善</button><button data-tab="changed"><span>🌱</span>続いた</button>
   </div></nav>
 </section>
 
@@ -172,7 +169,7 @@ function toast(t, ms = 2800) {
 
 // ===== 状態 =====
 let home = LS.get("home", null);   // { today, books, actions, goals }
-let tab = "now", q = "", loadedAt = 0, loading = false, loadErr = "", pressed = "";
+let tab = "now", q = "", loadedAt = 0, loading = false, loadErr = "";
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const days = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
 const md = d => { const [, m, x] = String(d).split("-"); return `${+m}/${+x}`; };
@@ -186,7 +183,8 @@ const goalDue = g => home.goals.current && g.open && !g.muted && g.next_check &&
 const isIdea = a => a.kind === "idea";
 // カードの上に小さく出す「どこから来たか」
 const from = a => a.book_title || (isIdea(a) ? "日々の改善" : a.goal_title || "");
-const goalTag = a => a.book_title && a.goal_title ? `<div class="tag">目標：${esc(a.goal_title)}</div>` : "";
+const goalTag = a => a.book_title && a.goal_title ? `<span>🏆 ${esc(a.goal_title)}</span>` : "";
+const icon = a => isIdea(a) ? "💡" : a.book_title ? "📚" : "🏆";
 const lastYes = a => [...(a.checks || [])].reverse().find(c => c.answer === "yes");
 const ANS = { yes:"続いてる", some:"やったけど止まった", no:"やってない" };
 const GANS = { yes:"進んでる", stuck:"止まってる", done:"達成した" };
@@ -219,65 +217,62 @@ function put(item) {
 function putGoals(g) { home.goals = g; LS.set("home", home); render(); }
 // ボタンを押している間の二度押しを防ぐ
 async function busy(btn, label, fn) {
-  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  const old = btn.innerHTML; btn.disabled = true; btn.textContent = label;
   try { return await fn(); }
   catch (e) { toast(e.message, 4500); }
-  finally { btn.disabled = false; btn.textContent = old; }
+  finally { btn.disabled = false; btn.innerHTML = old; }
 }
 
 // ===== 部品 =====
-function stamps(a) {
-  const n = a.status === "habit" ? 2 : a.status === "continuing" ? 1 : 0;
-  const yes = (a.checks || []).filter(c => c.answer === "yes").slice(-n || Infinity);
-  return `<div class="stamps">${["2週間", "6週間"].map((t, i) => i < n
-    ? `<div class="st on ${pressed === a.id && i === n - 1 ? "press" : ""}">続いた<br>${yes[i] ? md(yes[i].at) : ""}</div>`
-    : `<div class="st">${t}</div>`).join("")}</div>`;
-}
-const card = a => `<button class="card open" data-act="item" data-id="${esc(a.id)}"><div>
-  <div class="bk">${esc(from(a))}</div><p class="act">${esc(a.action)}</p>${goalTag(a)}
-  <div class="when">${active(a) ? `あと${days(a.next_check)}日（${md(a.next_check)}に聞きます）` : a.status === "habit" ? "身についた" : ""}</div></div>${stamps(a)}</button>`;
-const askCard = a => `<div class="card ask" data-ask="${esc(a.id)}">
-  <div class="bk">${esc(from(a))}</div><p class="act">${esc(a.action)}</p>${goalTag(a)}
+const pill = (t, c = "") => `<span class="pill ${c}">${esc(t)}</span>`;
+const ST = { trying:"実行中", continuing:"続いてる", habit:"身についた", paused:"お休み中", dropped:"やめたこと" };
+const SC = { trying:"blue", continuing:"green", habit:"purple", paused:"yellow", dropped:"" };
+const stPill = a => pill(ST[a.status], SC[a.status]);
+const gPill = x => pill(x, { "進行中":"blue", "完了":"green" }[x] || ""); // Notionのステータスと同じ色分け
+const pageHead = (em, t, sub = "") => `<div class="ph"><div class="em">${em}</div><h1>${t}</h1>${sub ? `<p>${sub}</p>` : ""}</div>`;
+const card = a => `<button class="row" data-act="item" data-id="${esc(a.id)}"><span class="ic">${icon(a)}</span><div><b>${esc(a.action)}</b>
+  <div class="props">${isIdea(a) ? "" : `<span>${esc(from(a))}</span>`}${goalTag(a)}${active(a) && !isDue(a) ? `<span>${md(a.next_check)}に聞く</span>` : ""}</div></div>${stPill(a)}</button>`;
+const askCard = a => `<div class="ask" data-ask="${esc(a.id)}"><span class="ic">${icon(a)}</span><div>
+  <p class="act">${esc(a.action)}</p><div class="props"><span>${esc(from(a))}</span>${goalTag(a)}</div>
   <div class="qq">${a.status === "continuing" ? "まだ続いてる？" : "やった？ 続いてる？"}</div>
   <input data-note maxlength="500" placeholder="ひとこと（なくてもOK）" aria-label="ひとこと">
   <div class="ans">
-    <button class="yes" data-act="answer" data-id="${esc(a.id)}" data-v="yes">続いてる</button>
+    <button class="primary" data-act="answer" data-id="${esc(a.id)}" data-v="yes">続いてる</button>
     <button data-act="answer" data-id="${esc(a.id)}" data-v="some">やったけど止まった</button>
     <button data-act="answer" data-id="${esc(a.id)}" data-v="no">やってない</button>
-  </div></div>`;
-const askGoal = g => `<div class="card ask" data-ask="${esc(g.id)}">
-  <div class="bk">${esc(home.goals.year)}年の目標</div><p class="act">${esc(g.title)}</p>${readCount(g)}
+  </div></div></div>`;
+const askGoal = g => `<div class="ask" data-ask="${esc(g.id)}"><span class="ic">🏆</span><div>
+  <p class="act">${esc(g.title)}</p><div class="props"><span>${esc(home.goals.year)}年の目標</span>${readCount(g)}</div>
   <div class="qq">最近どう？</div>
   <input data-note maxlength="500" placeholder="ひとこと（なくてもOK）" aria-label="ひとこと">
   <div class="ans">
-    <button class="yes" data-act="goalAnswer" data-id="${esc(g.id)}" data-v="yes">進んでる</button>
+    <button class="primary" data-act="goalAnswer" data-id="${esc(g.id)}" data-v="yes">進んでる</button>
     <button data-act="goalAnswer" data-id="${esc(g.id)}" data-v="stuck">止まってる</button>
     <button data-act="goalAnswer" data-id="${esc(g.id)}" data-v="done">達成した（Notionも完了にする）</button>
-  </div></div>`;
+  </div></div></div>`;
 // 「読書30」のような目標には、今年読み終えた冊数を添える
 function readCount(g) {
   if (!/^読書\s*\d+/.test(g.title.normalize("NFKC"))) return "";
-  return `<div class="tag">${esc(home.goals.year)}年に読み終えた本：${home.books.filter(b => b.finish.startsWith(home.goals.year)).length}冊</div>`;
+  return `<span>${esc(home.goals.year)}年に読み終えた本 ${home.books.filter(b => b.finish.startsWith(home.goals.year)).length}冊</span>`;
 }
-const restRow = a => `<button class="row" data-act="item" data-id="${esc(a.id)}"><div>${esc(a.action)}<br><small>${esc(from(a))}</small></div><span class="go">見る</span></button>`;
 const byNext = (a, b) => a.next_check < b.next_check ? -1 : 1;
 const bookRow = b => {
   const a = actionOf(b.id);
-  return `<button class="row" data-act="book" data-id="${esc(b.id)}"><div><b>${esc(b.title)}</b>
-    <small>${[b.author, b.finish && md(b.finish) + " 読了"].filter(Boolean).map(esc).join("・")}</small></div>
-    <span class="go ${a ? "" : "new"}">${a ? { trying:"実行中", continuing:"続いてる", habit:"身についた", paused:"お休み中" }[a.status] : "決める"}</span></button>`;
+  return `<button class="row" data-act="book" data-id="${esc(b.id)}"><span class="ic">📖</span><div><b>${esc(b.title)}</b>
+    <div class="props">${b.author ? `<span>${esc(b.author)}</span>` : ""}${b.finish ? `<span>${md(b.finish)} 読了</span>` : ""}</div></div>${a ? stPill(a) : pill("決める")}</button>`;
 };
 
 // ===== 画面 =====
 function render() {
   document.querySelectorAll("nav button").forEach(b => { b.classList.toggle("on", b.dataset.tab === tab); b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
   const v = $("view");
+  $("crumb").innerHTML = `Re-mind<i>/</i>${{ now:"いま", books:"本", goals:"目標", ideas:"改善", changed:"続いた" }[tab]}`;
   if (!home) {
     v.innerHTML = loadErr ? `<div class="empty">${esc(loadErr)}<br><button data-act="reload">もう一度読み込む</button></div>` : `<p class="note">NotionのBook Listを読み込んでいます…</p>`;
     return;
   }
   if (tab === "now") v.innerHTML = nowView();
-  if (tab === "books") { v.innerHTML = `<input id="bq" type="search" placeholder="書名・著者で探す" aria-label="書名・著者で探す" value="${esc(q)}"><div id="bl"></div>`; bookList(); $("bq").oninput = e => { q = e.target.value; bookList(); }; }
+  if (tab === "books") { v.innerHTML = pageHead("📚", "読んだ本") + `<input id="bq" type="search" placeholder="書名・著者で探す" aria-label="書名・著者で探す" value="${esc(q)}"><div id="bl"></div>`; bookList(); $("bq").oninput = e => { q = e.target.value; bookList(); }; }
   if (tab === "goals") v.innerHTML = goalsView();
   if (tab === "ideas") {
     v.innerHTML = ideasView();
@@ -291,11 +286,12 @@ function nowView() {
   const rest = home.actions.filter(a => a.status === "paused" && !isIdea(a));
   const since = new Date(Date.parse(today()) - 45 * 864e5).toISOString().slice(0, 10);
   const fresh = home.books.filter(b => !b.novel && b.finish >= since && !home.actions.some(a => a.book_id === b.id)).slice(0, 3);
-  let h = due.map(askCard).join("") + gdue.map(askGoal).join("");
+  const n = due.length + gdue.length;
+  let h = pageHead("📌", "いま", n ? `${n}件、聞いています` : "いま聞いていることはありません") + due.map(askCard).join("") + gdue.map(askGoal).join("");
   if (go.length) h += `<h2>いま、やってみていること</h2>` + go.map(card).join("");
   if (!due.length && !gdue.length && !go.length) h += `<div class="empty">まだ何も決めていません。読み終えた本や目標から「やってみること」を1つだけ決めると、2週間後に「やった？」と聞きます。${fresh.length ? "" : `<br><button data-act="tab" data-v="books">本を選ぶ</button>`}</div>`;
   if (fresh.length) h += `<h2>最近読み終えた本</h2>` + fresh.map(bookRow).join("");
-  if (rest.length) h += `<h2>お休み中</h2>` + rest.map(restRow).join("");
+  if (rest.length) h += `<h2>お休み中</h2>` + rest.map(card).join("");
   return h;
 }
 function bookList() {
@@ -304,29 +300,29 @@ function bookList() {
   let y = "", h = "";
   for (const b of list) {
     const by = b.finish.slice(0, 4);
-    if (by !== y) { y = by; h += `<h2>${esc(y)}年</h2>`; }
+    if (by !== y) { y = by; h += `<h2>${esc(y)}年<small>${list.filter(x => x.finish.startsWith(y)).length}冊</small></h2>`; }
     h += bookRow(b);
   }
   $("bl").innerHTML = h || `<p class="note" style="margin-top:16px">${k ? "見つかりませんでした。" : "読み終えた日（Finish Day）の入った本が、Book Listにまだありません。"}</p>`;
 }
 function goalsView() {
   const G = home.goals;
-  if (!G || G.error) return `<div class="empty">${esc(G?.error || "目標を読み込んでいます…")}<br><button data-act="reload">もう一度読み込む</button></div>`;
+  if (!G || G.error) return pageHead("🏆", "目標") + `<div class="empty">${esc(G?.error || "目標を読み込んでいます…")}<br><button data-act="reload">もう一度読み込む</button></div>`;
   const row = g => {
     const as = home.actions.filter(a => a.goal_id === g.id && a.status !== "dropped");
-    return `<div class="goal"><button data-act="goal" data-id="${esc(g.id)}"><b>${esc(g.title)}</b><span>${esc(g.status)}</span></button>${readCount(g)}
-      ${as.map(a => `<button class="sub" data-act="item" data-id="${esc(a.id)}">${esc(a.action)} <small>${ST[a.status]}</small></button>`).join("")}</div>`;
+    return `<button class="row" data-act="goal" data-id="${esc(g.id)}"><span class="ic">🎯</span><div><b>${esc(g.title)}</b><div class="props">${readCount(g)}</div></div>${gPill(g.status)}</button>
+      ${as.map(a => `<button class="row sub" data-act="item" data-id="${esc(a.id)}"><div><b>${esc(a.action)}</b></div>${stPill(a)}</button>`).join("")}`;
   };
   const open = G.items.filter(g => g.open), done = G.items.filter(g => !g.open);
-  return `<h2>${esc(G.year)}年の目標</h2>
+  return pageHead("🏆", `${esc(G.year)}年の目標`, `${done.length} / ${G.items.length} 完了`) + `
     ${G.current ? "" : `<div class="empty" style="margin-bottom:8px">今年の目標はまだありません。NotionのYearly Goalsに「${today().slice(0, 4)}」というデータベースを作ると、自動で切り替わります。</div>`}
     ${open.map(row).join("") || `<p class="note">進める目標はありません。</p>`}
-    ${done.length ? `<h2>完了（${done.length}）</h2>${done.map(row).join("")}` : ""}
+    ${done.length ? `<h2>完了<small>${done.length}</small></h2>${done.map(row).join("")}` : ""}
     <p class="note" style="margin-top:16px">${G.current ? "完了していない目標には、月に1回「最近どう？」と聞きます。" : ""}${notionLink(G.url)}</p>`;
 }
 function ideasView() {
-  const all = home.actions.filter(isIdea), sec = (t, l, f) => l.length ? `<h2>${t}</h2>${l.map(f).join("")}` : "";
-  return `<h2>日々の改善・思いつき</h2>
+  const all = home.actions.filter(isIdea), sec = (t, l, f) => l.length ? `<h2>${t}<small>${l.length}</small></h2>${l.map(f).join("")}` : "";
+  return pageHead("💡", "日々の改善", "思いついたことも、ここに") + `
     <div class="add"><textarea id="ideaText" maxlength="200" aria-label="改善したいこと・思いついたこと" placeholder="改善したいこと、思いついたこと"></textarea>
       <button class="primary" data-act="ideaSave">書いておく（2週間後に聞く）</button>
       <button data-act="ideaAi">AIに小さくしてもらう</button><div class="ideas" id="ideaIdeas"></div></div>
@@ -334,17 +330,16 @@ function ideasView() {
     ${sec("いま聞いていること", all.filter(isDue).sort(byNext), askCard)}
     ${sec("やってみていること", all.filter(a => active(a) && !isDue(a)).sort(byNext), card)}
     ${sec("身についたこと", all.filter(a => a.status === "habit"), card)}
-    ${sec("お休み中", all.filter(a => a.status === "paused"), restRow)}`;
+    ${sec("お休み中", all.filter(a => a.status === "paused"), card)}`;
 }
-const ST = { trying:"実行中", continuing:"続いてる", habit:"身についた", paused:"お休み中", dropped:"やめたこと" };
 function changedView() {
   const list = home.actions.filter(a => a.status === "continuing" || a.status === "habit")
     .map(a => ({ a, at: lastYes(a)?.at || a.updated_at.slice(0, 10) })).sort((x, y) => x.at < y.at ? 1 : -1);
-  if (!list.length) return `<div class="empty">「続いてる」と答えたものが、ここに残ります。</div>`;
-  let h = "", y = "";
+  if (!list.length) return pageHead("🌱", "続いたこと") + `<div class="empty">「続いてる」と答えたものが、ここに残ります。</div>`;
+  let h = pageHead("🌱", "続いたこと"), y = "";
   for (const { a, at } of list) {
     const ay = at.slice(0, 4);
-    if (ay !== y) { y = ay; h += `<div class="year"><strong>${list.filter(x => x.at.startsWith(y)).length}</strong><span>${y}年に変わったこと</span></div>`; }
+    if (ay !== y) { y = ay; h += `<h2>${y}年に変わったこと<small>${list.filter(x => x.at.startsWith(y)).length}</small></h2>`; }
     h += card(a);
   }
   return h;
@@ -370,8 +365,8 @@ async function openDecide(ctx) {
   const list = home.goals?.error ? [] : goals().filter(g => g.open || g.id === ctx.goal?.id);
   if (ctx.goal?.id && !list.some(g => g.id === ctx.goal.id)) list.unshift(ctx.goal);
   const my = openDlg(ctx.id ? "書き直す" : "やってみることを決める", `
-    ${b ? `<p class="dt">${esc(b.title)}</p>${notionLink(b.url)}<div id="dNotes"><p class="note" style="margin-top:12px">感想を読み込んでいます…</p></div>`
-      : kind === "goal" ? `<p class="note" style="margin:0">${esc(home.goals?.year || "")}年の目標</p><p class="dt" style="font-family:inherit">${esc(ctx.goal.title)}</p>` : ""}
+    ${b ? `<p class="pt">${esc(b.title)}</p>${notionLink(b.url)}<div id="dNotes"><p class="note" style="margin-top:12px">感想を読み込んでいます…</p></div>`
+      : kind === "goal" ? `<p class="pt">${esc(ctx.goal.title)}</p><p class="note">${esc(home.goals?.year || "")}年の目標</p>` : ""}
     ${kind === "book" && list.length ? `<label for="dGoal">どの目標のため？（選ばなくてもOK）</label><select id="dGoal"><option value="">選ばない</option>${list.map(g => `<option value="${esc(g.id)}" ${g.id === ctx.goal?.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select>` : ""}
     <label for="dText">やってみること（1つだけ）</label>
     <textarea id="dText" maxlength="200" placeholder="例：朝の通勤の車で、今日決めることを1つ声に出す">${esc(ctx.text || "")}</textarea>
@@ -397,25 +392,27 @@ function pickedGoal() {
 }
 function openGoal(g) {
   const as = home.actions.filter(a => a.goal_id === g.id && a.status !== "dropped");
-  const hist = (g.checks || []).map(c => `<li>${md(c.at)}　${GANS[c.answer] || ""}${c.note ? `<br>${esc(c.note)}` : ""}</li>`).join("");
+  const hist = (g.checks || []).map(c => `<li><time>${md(c.at)}</time>${GANS[c.answer] || ""}${c.note ? `<br>${esc(c.note)}` : ""}</li>`).join("");
   openDlg(`${home.goals.year}年の目標`, `
-    <p class="dt" style="font-family:inherit">${esc(g.title)}</p>${notionLink(g.url)}${readCount(g)}
+    <p class="pt">${esc(g.title)}</p><div class="props">${notionLink(g.url)}${readCount(g)}</div>
     <label>ステータス（Notionにも反映します）</label>
-    <div class="sts">${home.goals.statuses.map(x => `<button class="${x === g.status ? "on" : ""}" aria-pressed="${x === g.status}" data-act="goalStatus" data-id="${esc(g.id)}" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-    ${as.length ? `<label>この目標のためにやってみていること</label>${as.map(a => `<button class="row" data-act="item" data-id="${esc(a.id)}"><div>${esc(a.action)}${a.book_title ? `<br><small>${esc(a.book_title)}</small>` : ""}</div><span class="go">${ST[a.status]}</span></button>`).join("")}` : ""}
+    <div class="sts">${home.goals.statuses.map(x => `<button class="${x === g.status ? "on" : ""}" aria-pressed="${x === g.status}" data-act="goalStatus" data-id="${esc(g.id)}" data-v="${esc(x)}">${gPill(x)}</button>`).join("")}</div>
+    ${as.length ? `<label>この目標のためにやってみていること</label>${as.map(a => `<button class="row" data-act="item" data-id="${esc(a.id)}"><span class="ic">${icon(a)}</span><div><b>${esc(a.action)}</b>${a.book_title ? `<div class="props"><span>${esc(a.book_title)}</span></div>` : ""}</div>${stPill(a)}</button>`).join("")}` : ""}
     ${hist ? `<label>これまで</label><ul class="hist">${hist}</ul>` : ""}
     ${g.open ? `<div class="btns"><button class="primary" data-act="goalDecide" data-id="${esc(g.id)}">この目標のために1つ決める</button></div>` : ""}
     ${g.open && home.goals.current ? `<p class="note" style="margin-top:14px">${g.muted ? "この目標には聞きません。" : goalDue(g) ? "いま「最近どう？」と聞いています。" : g.next_check ? `${md(g.next_check)}に「最近どう？」と聞きます。` : ""}
       <button class="text" data-act="goalMute" data-id="${esc(g.id)}" data-v="${g.muted ? "" : "1"}">${g.muted ? "また聞く" : "聞くのをやめる"}</button></p>` : ""}`);
 }
 function openItem(a) {
-  const hist = (a.checks || []).map(c => `<li>${md(c.at)}　${ANS[c.answer] || ""}${c.note ? `<br>${esc(c.note)}` : ""}</li>`).join("");
+  const hist = (a.checks || []).map(c => `<li><time>${md(c.at)}</time>${ANS[c.answer] || ""}${c.note ? `<br>${esc(c.note)}` : ""}</li>`).join("");
   const paused = a.status === "paused" || a.status === "dropped";
-  openDlg(ST[a.status], `
-    <p class="bk" style="margin:0;font-family:var(--book);color:var(--sub)">${esc(from(a))}</p>
-    <p class="dt" style="font-family:inherit;margin:4px 0 8px">${esc(a.action)}</p>${goalTag(a)}${notionLink(a.book_url)}
+  const prop = (k, v) => v ? `<div class="pr"><span>${k}</span><span>${v}</span></div>` : "";
+  openDlg("やってみること", `
+    <p class="pt">${esc(a.action)}</p>
+    ${prop("ステータス", stPill(a))}${prop("本", a.book_title && esc(a.book_title))}${prop("目標", a.goal_title && esc(a.goal_title))}
+    ${prop("次に聞く日", active(a) && (isDue(a) ? "いま聞いています" : md(a.next_check)))}${prop("Notion", notionLink(a.book_url))}
     ${a.source ? `<label>このとき書いていた感想</label><div class="quote">${esc(a.source)}</div>` : ""}
-    <label>これまで</label><ul class="hist"><li>${md(new Date(Date.parse(a.created_at) + 9 * 3600e3).toISOString().slice(0, 10))}　決めた</li>${hist}${active(a) ? `<li>${md(a.next_check)}　${isDue(a) ? "いま聞いています" : "に聞きます"}</li>` : ""}</ul>
+    <label>これまで</label><ul class="hist"><li><time>${md(new Date(Date.parse(a.created_at) + 9 * 3600e3).toISOString().slice(0, 10))}</time>決めた</li>${hist}</ul>
     <div class="btns">
       ${paused ? `<button class="primary" data-act="retry" data-id="${esc(a.id)}">同じことをもう一度</button><button data-act="smaller" data-id="${esc(a.id)}">もっと小さくして、もう一度</button>` : ""}
       ${active(a) ? `<button data-act="edit" data-id="${esc(a.id)}">書き直す</button>` : ""}
@@ -484,7 +481,7 @@ const ACTS = {
     box.querySelectorAll("button").forEach(x => x.disabled = true);
     return api({ action:"check", id:b.dataset.id, answer:v, note:box.querySelector("[data-note]").value.trim() }).then(({ item }) => {
       if (v === "yes") {
-        pressed = item.id; tab = "changed"; put(item); pressed = ""; scrollTo(0, 0);
+        tab = "changed"; put(item); scrollTo(0, 0);
         toast(item.status === "habit" ? "身につきました" : `いいですね。${md(item.next_check)}にもう一度だけ聞きます`, 4000);
       } else { put(item); openItem(item); }
     }).catch(e => { toast(e.message, 4500); box.querySelectorAll("button").forEach(x => x.disabled = false); });
