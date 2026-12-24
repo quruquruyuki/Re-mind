@@ -102,6 +102,18 @@
   .sts button { flex:1; padding:8px 6px; white-space:nowrap; }
   .sts button.on { border:2px solid var(--blue); }
 
+  /* 刺さった言葉 */
+  .qt { display:block; width:100%; text-align:left; border:none; border-left:3px solid var(--ink); border-radius:0; padding:2px 0 2px 13px; margin:14px 0 4px; min-height:0; }
+  .qt q { display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; quotes:none; font-size:16px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .qt .props { margin-top:6px; }
+  .qt .memo { display:block; color:var(--sub); font-size:14px; margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .cands { list-style:none; margin:8px 0 0; padding:0; }
+  .cands li { border-bottom:1px solid var(--line); }
+  .cands label { display:flex; gap:10px; align-items:flex-start; margin:0; padding:10px 0; color:var(--ink); font-size:15px; }
+  .cands input { width:20px; height:20px; flex:none; margin-top:2px; accent-color:var(--blue); }
+  .cands span { flex:1; min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .cands small { display:block; color:var(--sub); margin-top:3px; }
+
   /* ページのプロパティ欄 */
   .pt { font-size:22px; font-weight:700; line-height:1.4; margin:0 0 8px; overflow-wrap:anywhere; }
   .pr { display:flex; gap:10px; padding:5px 0; font-size:15px; }
@@ -138,7 +150,7 @@
   <header><span id="crumb"></span><button data-act="settings">設定</button></header>
   <main id="view" aria-live="polite"></main>
   <nav><div>
-    <button data-tab="now"><span>📌</span>いま</button><button data-tab="books"><span>📚</span>本</button><button data-tab="goals"><span>🏆</span>目標</button><button data-tab="ideas"><span>💡</span>改善</button><button data-tab="changed"><span>🌱</span>続いた</button>
+    <button data-tab="now"><span>📌</span>いま</button><button data-tab="quotes"><span>💬</span>言葉</button><button data-tab="books"><span>📚</span>本</button><button data-tab="goals"><span>🏆</span>目標</button><button data-tab="ideas"><span>💡</span>改善</button><button data-tab="changed"><span>🌱</span>続いた</button>
   </div></nav>
 </section>
 
@@ -149,6 +161,7 @@
 <script>
 const SB_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
 const FN = SB_URL + "/functions/v1/yugen"; // 関数名は最初の仮名のまま
+const QFN = SB_URL + "/functions/v1/remind-quotes"; // 刺さった言葉
 const sb = supabase.createClient(SB_URL, "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ");
 const VAPID_PUB = "BN_aO41_FHoafusq8YvoOLTkemdwn8VImt1dgYfJiH-0C6xnIgw24OlAJr08IU4B331TYofTQPvulxrFLMj25dU"; // 公開鍵（運動ログ・日記と共通）
 const $ = id => document.getElementById(id);
@@ -169,6 +182,7 @@ function toast(t, ms = 2800) {
 
 // ===== 状態 =====
 let home = LS.get("home", null);   // { today, books, actions, goals }
+let Q = LS.get("quotes", null);     // { today, todayIds, quotes } 刺さった言葉
 let tab = "now", q = "", loadedAt = 0, loading = false, loadErr = "";
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const days = d => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
@@ -190,12 +204,12 @@ const ANS = { yes:"続いてる", some:"やったけど止まった", no:"やっ
 const GANS = { yes:"進んでる", stuck:"止まってる", done:"達成した" };
 
 // ===== サーバー =====
-async function api(body) {
+async function api(body, fn = FN) {
   const { data } = await sb.auth.getSession();
   const token = data.session?.access_token;
   if (!token) { showLogin(); throw new Error("ログインしてください"); }
   let r;
-  try { r = await fetch(FN, { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + token }, body:JSON.stringify(body) }); }
+  try { r = await fetch(fn, { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + token }, body:JSON.stringify(body) }); }
   catch { throw new Error("通信できませんでした。電波を確かめて、もう一度お試しください"); }
   const d = await r.json().catch(() => ({}));
   if (r.status === 401) showLogin();
@@ -205,6 +219,7 @@ async function api(body) {
 async function load() {
   if (loading) return;
   loading = true; loadErr = "";
+  loadQuotes(); // 言葉は別の関数。本や目標と並べて読む
   try { home = await api({ action:"home" }); loadedAt = Date.now(); LS.set("home", home); }
   catch (e) { loadErr = e.message; if (home) toast(e.message, 4000); }
   loading = false; render();
@@ -213,6 +228,16 @@ function put(item) {
   const i = home.actions.findIndex(a => a.id === item.id);
   if (i >= 0) home.actions[i] = item; else home.actions.unshift(item);
   LS.set("home", home); render();
+}
+const qapi = body => api(body, QFN);
+async function loadQuotes() {
+  try { Q = await qapi({ action:"list" }); LS.set("quotes", Q); render(); } catch (e) { console.warn("quotes", e); }
+}
+function putQuote(item) {
+  if (!Q) Q = { today:today(), todayIds:[], quotes:[] };
+  const i = Q.quotes.findIndex(x => x.id === item.id);
+  if (i >= 0) Q.quotes[i] = item; else Q.quotes.unshift(item);
+  LS.set("quotes", Q); render();
 }
 function putGoals(g) { home.goals = g; LS.set("home", home); render(); }
 // ボタンを押している間の二度押しを防ぐ
@@ -266,12 +291,17 @@ const bookRow = b => {
 function render() {
   document.querySelectorAll("nav button").forEach(b => { b.classList.toggle("on", b.dataset.tab === tab); b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
   const v = $("view");
-  $("crumb").innerHTML = `Re-mind<i>/</i>${{ now:"いま", books:"本", goals:"目標", ideas:"改善", changed:"続いた" }[tab]}`;
+  $("crumb").innerHTML = `Re-mind<i>/</i>${{ now:"いま", quotes:"言葉", books:"本", goals:"目標", ideas:"改善", changed:"続いた" }[tab]}`;
   if (!home) {
     v.innerHTML = loadErr ? `<div class="empty">${esc(loadErr)}<br><button data-act="reload">もう一度読み込む</button></div>` : `<p class="note">NotionのBook Listを読み込んでいます…</p>`;
     return;
   }
   if (tab === "now") v.innerHTML = nowView();
+  if (tab === "quotes") {
+    v.innerHTML = quotesView();
+    const t = $("qText"), s2 = $("qSrc"); t.value = LS.get("qdraft", ""); s2.value = LS.get("qsrc", "");
+    t.oninput = () => LS.set("qdraft", t.value); s2.oninput = () => LS.set("qsrc", s2.value); // 書きかけを残す
+  }
   if (tab === "books") { v.innerHTML = pageHead("📚", "読んだ本") + `<input id="bq" type="search" placeholder="書名・著者で探す" aria-label="書名・著者で探す" value="${esc(q)}"><div id="bl"></div>`; bookList(); $("bq").oninput = e => { q = e.target.value; bookList(); }; }
   if (tab === "goals") v.innerHTML = goalsView();
   if (tab === "ideas") {
@@ -287,13 +317,81 @@ function nowView() {
   const since = new Date(Date.parse(today()) - 45 * 864e5).toISOString().slice(0, 10);
   const fresh = home.books.filter(b => !b.novel && b.finish >= since && !home.actions.some(a => a.book_id === b.id)).slice(0, 3);
   const n = due.length + gdue.length;
-  let h = pageHead("📌", "いま", n ? `${n}件、聞いています` : "いま聞いていることはありません") + due.map(askCard).join("") + gdue.map(askGoal).join("");
+  let h = pageHead("📌", "いま", n ? `${n}件、聞いています` : "いま聞いていることはありません") + todayQuotes() + due.map(askCard).join("") + gdue.map(askGoal).join("");
   if (go.length) h += `<h2>いま、やってみていること</h2>` + go.map(card).join("");
   if (!due.length && !gdue.length && !go.length) h += `<div class="empty">まだ何も決めていません。読み終えた本や目標から「やってみること」を1つだけ決めると、2週間後に「やった？」と聞きます。${fresh.length ? "" : `<br><button data-act="tab" data-v="books">本を選ぶ</button>`}</div>`;
   if (fresh.length) h += `<h2>最近読み終えた本</h2>` + fresh.map(bookRow).join("");
   if (rest.length) h += `<h2>お休み中</h2>` + rest.map(card).join("");
   return h;
 }
+// ===== 刺さった言葉 =====
+const qsrc = x => x.book_title ? `📖 ${esc(x.book_title)}` : x.source ? esc(x.source) : "";
+const quoteCard = x => `<button class="qt" data-act="quote" data-id="${esc(x.id)}"><q>${esc(x.text)}</q>
+  ${x.note ? `<span class="memo">💭 ${esc(x.note)}</span>` : ""}${qsrc(x) ? `<div class="props"><span>${qsrc(x)}</span></div>` : ""}</button>`;
+const quote = id => Q?.quotes.find(x => x.id === id);
+const todayList = () => (Q?.todayIds || []).map(quote).filter(x => x && !x.hidden);
+// 「いま」のいちばん上に出す今日の3つ
+function todayQuotes() {
+  if (!Q) return "";
+  const l = todayList();
+  if (!l.length) return Q.quotes.length ? "" : `<h2>今日の言葉</h2><div class="empty">本や毎日で刺さった言葉を残しておくと、毎朝3つずつここに出します。<br><button data-act="tab" data-v="quotes">言葉を残す</button></div>`;
+  return `<h2>今日の言葉<small>${l.length}</small></h2>${l.map(quoteCard).join("")}<p class="note" style="margin-top:10px"><button class="text" data-act="tab" data-v="quotes" style="padding:4px 0">言葉をもっと見る・足す</button></p>`;
+}
+function quotesView() {
+  const all = Q?.quotes || [], live = all.filter(x => !x.hidden), hid = all.filter(x => x.hidden), tl = todayList();
+  const rest = live.filter(x => !tl.includes(x));
+  return pageHead("💬", "刺さった言葉", "毎朝3つ、ここと「いま」に出します") + `
+    <div class="add"><textarea id="qText" maxlength="2000" aria-label="刺さった言葉" placeholder="刺さった言葉、覚えておきたい一文"></textarea>
+      <input id="qSrc" maxlength="200" aria-label="どこで出会ったか" placeholder="どこで？（人・場所・本など。なくてもOK）">
+      <button class="primary" data-act="quoteSave">残す</button>
+      <button data-act="quoteImport">本のPointsから取り込む</button></div>
+    ${!Q ? `<p class="note">読み込んでいます…</p>` : ""}
+    ${tl.length ? `<h2>今日の3つ</h2>${tl.map(quoteCard).join("")}` : ""}
+    ${rest.length ? `<h2>ほかの言葉<small>${rest.length}</small></h2>${rest.map(quoteCard).join("")}` : ""}
+    ${Q && !all.length ? `<p class="note">NotionのBook ListのPoints（本クリップで残した一節や★のメモ）からも取り込めます。</p>` : ""}
+    ${hid.length ? `<h2>もう出さない言葉<small>${hid.length}</small></h2>${hid.map(quoteCard).join("")}` : ""}`;
+}
+function openQuote(x) {
+  openDlg("刺さった言葉", `
+    <label for="qeText">言葉</label><textarea id="qeText" maxlength="2000" style="min-height:140px">${esc(x.text)}</textarea>
+    <label for="qeNote">ひとこと</label><textarea id="qeNote" maxlength="1000" style="min-height:60px" placeholder="自分のメモ（なくてもOK）">${esc(x.note || "")}</textarea>
+    ${x.book_title ? `<div class="pr" style="margin-top:12px"><span>本</span><span>${esc(x.book_title)} ${notionLink(x.book_url)}</span></div>`
+      : `<label for="qeSrc">どこで？</label><input id="qeSrc" maxlength="200" value="${esc(x.source || "")}">`}
+    <div class="pr"><span>出した回数</span><span>${x.shown_count || 0}回${x.last_shown ? `（最後は${md(x.last_shown)}）` : ""}</span></div>
+    <div class="btns"><button class="primary" data-act="quoteUpdate" data-id="${esc(x.id)}">保存</button>
+      <button data-act="quoteHide" data-id="${esc(x.id)}" data-v="${x.hidden ? "" : "1"}">${x.hidden ? "また出す" : "もう出さない"}</button></div>
+    <div class="pair"><span></span><button class="text danger" data-act="quoteRemove" data-id="${esc(x.id)}">消す</button></div>`);
+}
+let importBook = null, importItems = [];
+function openImport() {
+  openDlg("本から取り込む", `<input id="iq" type="search" placeholder="書名・著者で探す" aria-label="書名・著者で探す"><div id="il"></div>`);
+  const draw = () => {
+    const k = $("iq").value.trim().toLowerCase();
+    const l = (home?.books || []).filter(b => !k || (b.title + " " + b.author).toLowerCase().includes(k)).slice(0, 60);
+    const n = id => (Q?.quotes || []).filter(x => x.book_id === id).length;
+    $("il").innerHTML = l.map(b => `<button class="row" data-act="importBook" data-id="${esc(b.id)}"><span class="ic">📖</span><div><b>${esc(b.title)}</b>
+      <div class="props">${b.finish ? `<span>${md(b.finish)} 読了</span>` : ""}${n(b.id) ? `<span>${n(b.id)}件入れてある</span>` : ""}</div></div></button>`).join("")
+      || `<p class="note" style="margin-top:12px">${home ? "見つかりませんでした。" : "本の一覧を読み込んでいます…"}</p>`;
+  };
+  $("iq").oninput = draw; draw();
+}
+async function openImportBook(b) {
+  importBook = b; importItems = [];
+  const my = openDlg("本から取り込む", `<p class="pt">${esc(b.title)}</p>${notionLink(b.url)}<div id="ic"><p class="note" style="margin-top:12px">NotionのPointsを読んでいます…</p></div>`);
+  let html;
+  try {
+    const d = await qapi({ action:"bookPoints", pageId:b.id });
+    if (my !== sheet) return;
+    importItems = d.items;
+    if (!d.items.length) html = `<p class="note" style="margin-top:12px">この本のPointsは、まだ空でした。</p><button data-act="quoteImport" style="width:100%">ほかの本を選ぶ</button>`;
+    else html = `<p class="note" style="margin-top:12px">入れたいものを選んでください。★や💭のメモは「ひとこと」として一緒に入ります。</p>
+      <div class="sts"><button data-act="importSel" data-v="memo">メモのあるものを選ぶ</button><button data-act="importSel" data-v="all">全部選ぶ</button></div>
+      <ul class="cands">${d.items.map((x, i) => `<li><label><input type="checkbox" data-i="${i}" ${x.have ? "disabled" : ""}><span>${esc(x.text)}${x.note ? `<small>💭 ${esc(x.note)}</small>` : ""}<small>${esc(x.from)}${x.have ? "・入れてある" : ""}</small></span></label></li>`).join("")}</ul>
+      <div class="btns"><button class="primary" data-act="importSave">選んだものを入れる</button><button data-act="quoteImport">ほかの本を選ぶ</button></div>`;
+  } catch (e) { html = `<p class="note" style="margin-top:12px">読めませんでした（${esc(e.message)}）。</p>`; }
+  if (my === sheet) $("ic").innerHTML = html;
+}
+
 function bookList() {
   const k = q.trim().toLowerCase();
   const list = home.books.filter(b => !k || (b.title + " " + b.author).toLowerCase().includes(k));
@@ -425,8 +523,19 @@ function openSettings() {
     <label class="sw"><input type="checkbox" id="nOn" disabled> 聞く日の夜21:00に通知する</label>
     <p class="note" id="nNote">確認しています…</p>
     <button id="nTest" class="hidden" data-act="pushTest" style="width:100%">テスト通知を送る</button>
+    <label class="sw" style="margin-top:22px"><input type="checkbox" id="mOn" disabled> 毎朝7:00に「今日の言葉」を通知する</label>
+    <p class="note">上の通知がオンの端末に届きます。今日の3つのうち1つを出します。</p>
+    <button data-act="morningTest" style="width:100%">今日の言葉を通知してみる</button>
     <div class="btns" style="margin-top:26px"><button data-act="reload">Notionから読み直す</button><button data-act="logout">ログアウト</button></div>`);
   $("nOn").onchange = toggleNotify; refreshNotify(sheet);
+  const my = sheet;
+  qapi({ action:"morningGet" }).then(r => { if (my !== sheet) return; $("mOn").checked = r.on; $("mOn").disabled = false; }).catch(e => console.warn(e));
+  $("mOn").onchange = async () => {
+    const on = $("mOn").checked; $("mOn").disabled = true;
+    try { await qapi({ action:"morningSet", on }); toast(on ? "毎朝7:00に届けます" : "朝の通知をやめました"); }
+    catch (e) { $("mOn").checked = !on; toast(e.message, 4500); }
+    if ($("mOn")) $("mOn").disabled = false;
+  };
 }
 
 // ===== 操作 =====
@@ -491,7 +600,33 @@ const ACTS = {
   remove: b => { if (!confirm("この記録を消しますか？元に戻せません。")) return;
     return busy(b, "消しています…", async () => { await api({ action:"remove", id:b.dataset.id }); home.actions = home.actions.filter(a => a.id !== b.dataset.id); LS.set("home", home); closeDlg(); render(); toast("消しました"); }); },
   pushTest: b => busy(b, "送っています…", async () => { const r = await api({ action:"pushTest" }); toast(r.sent ? "テスト通知を送りました" : "送り先がありません。通知を一度オフにしてからオンにしてください", 4000); }),
-  logout: async () => { await sb.auth.signOut(); LS.del("home"); home = null; closeDlg(); showLogin(); },
+  quote: b => { const x = quote(b.dataset.id); if (x) openQuote(x); },
+  quoteSave: b => {
+    const text = $("qText").value.trim(); if (!text) { $("qText").focus(); return toast("言葉を書いてください"); }
+    return busy(b, "保存中…", async () => { const { item } = await qapi({ action:"add", text, source:$("qSrc").value.trim() }); LS.del("qdraft"); LS.del("qsrc"); putQuote(item); toast("残しました。これから朝に出てきます"); });
+  },
+  quoteUpdate: b => busy(b, "保存中…", async () => {
+    const body = { action:"update", id:b.dataset.id, text:$("qeText").value, note:$("qeNote").value };
+    if ($("qeSrc")) body.source = $("qeSrc").value;
+    const { item } = await qapi(body); closeDlg(); putQuote(item); toast("保存しました");
+  }),
+  quoteHide: b => busy(b, "保存中…", async () => { const { item } = await qapi({ action:"update", id:b.dataset.id, hidden:!!b.dataset.v }); closeDlg(); putQuote(item); toast(item.hidden ? "もう出しません" : "また出します"); }),
+  quoteRemove: b => { if (!confirm("この言葉を消しますか？元に戻せません。")) return;
+    return busy(b, "消しています…", async () => { await qapi({ action:"remove", id:b.dataset.id }); Q.quotes = Q.quotes.filter(x => x.id !== b.dataset.id); LS.set("quotes", Q); closeDlg(); render(); toast("消しました"); }); },
+  quoteImport: () => openImport(),
+  importBook: b => { const k = home?.books.find(x => x.id === b.dataset.id); if (k) openImportBook(k); },
+  importSel: b => { document.querySelectorAll(".cands input:not(:disabled)").forEach(c => { c.checked = b.dataset.v === "all" || !!importItems[+c.dataset.i]?.note; }); },
+  importSave: b => {
+    const items = [...document.querySelectorAll(".cands input:checked")].map(c => importItems[+c.dataset.i]).filter(Boolean).map(x => ({ text:x.text, note:x.note }));
+    if (!items.length) return toast("入れたいものを選んでください");
+    const bk = importBook;
+    return busy(b, "入れています…", async () => {
+      await qapi({ action:"addMany", book:{ id:bk.id, title:bk.title, url:bk.url }, items });
+      closeDlg(); await loadQuotes(); tab = "quotes"; render(); toast(`${items.length}件入れました`);
+    });
+  },
+  morningTest: b => busy(b, "送っています…", async () => { const r = await qapi({ action:"morningTest" }); toast(r.empty ? "まだ言葉がありません" : r.sent ? "今日の言葉を送りました" : "送り先がありません。上の通知を一度オフにしてからオンにしてください", 4000); }),
+  logout: async () => { await sb.auth.signOut(); LS.del("home"); LS.del("quotes"); home = null; Q = null; closeDlg(); showLogin(); },
 };
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab]"); if (t) return ACTS.tab({ dataset:{ v:t.dataset.tab } });
@@ -543,6 +678,7 @@ function route() {
     closeDlg(); tab = goalDue(g) ? "now" : "goals"; render();
     if (goalDue(g)) document.querySelector(`[data-ask="${CSS.escape(g.id)}"]`)?.scrollIntoView({ block:"center" }); else openGoal(g);
   } else if (p.get("book")) ACTS.book({ dataset:{ id:p.get("book") } });
+  else if (p.get("quotes")) { closeDlg(); tab = "now"; render(); scrollTo(0, 0); }
 }
 
 // ===== 起動・ログイン =====
