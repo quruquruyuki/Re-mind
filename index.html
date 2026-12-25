@@ -348,7 +348,7 @@ function quotesView() {
     ${!Q ? `<p class="note">読み込んでいます…</p>` : ""}
     ${tl.length ? `<h2>今日の3つ</h2>${tl.map(quoteCard).join("")}` : ""}
     ${rest.length ? `<h2>ほかの言葉<small>${rest.length}</small></h2>${rest.map(quoteCard).join("")}` : ""}
-    ${Q && !all.length ? `<p class="note">NotionのBook ListのPoints（本クリップで残した一節や★のメモ）からも取り込めます。</p>` : ""}
+    ${Q && !all.length ? `<p class="note">NotionのBook ListのPoints（Booklipで残した一節や★のメモ）からも取り込めます。</p>` : ""}
     ${hid.length ? `<h2>もう出さない言葉<small>${hid.length}</small></h2>${hid.map(quoteCard).join("")}` : ""}`;
 }
 function openQuote(x) {
