@@ -14,3 +14,7 @@
 - 通知: 毎晩21:00（pg_cron `yugen-nightly-2100`）。鍵（VAPID）は運動ログ・日記と共通
 - 使うシークレット: ALLOWED_EMAIL / NOTION_API_KEY / ANTHROPIC_API_KEY
 - モデルは共通設定（app = yugen）の `suggest_model` で変えられる
+
+## 動き
+
+全アプリ共通の動き（`/motion/motion.css`・`/motion/motion.js`、リポジトリ quruquruyuki.github.io）を読んでいる。ボタンは押すと円が回ってチェックに変わる、タブを切り替えると中身が順にふわっと出る、身についた・目標を達成したら紙吹雪、ホーム画面から開いたときは上で引っぱると読み直す。

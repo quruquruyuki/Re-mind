@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="/motion/motion.css"><!-- 全アプリ共通の動き -->
 <style>
   /* Notion風：白地・細い線・色つきタグ */
   :root {
@@ -157,6 +158,7 @@
 <dialog id="dlg"><div class="dh"><b id="dTitle"></b><button class="text" data-act="close">閉じる</button></div><div class="db" id="dBody"></div></dialog>
 <div id="toast" popover="manual" role="status"></div>
 
+<script src="/motion/motion.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SB_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
@@ -165,6 +167,8 @@ const QFN = SB_URL + "/functions/v1/remind-quotes"; // 刺さった言葉
 const sb = supabase.createClient(SB_URL, "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ");
 const VAPID_PUB = "BN_aO41_FHoafusq8YvoOLTkemdwn8VImt1dgYfJiH-0C6xnIgw24OlAJr08IU4B331TYofTQPvulxrFLMj25dU"; // 公開鍵（運動ログ・日記と共通）
 const $ = id => document.getElementById(id);
+// 全アプリ共通の動き（読めなかったときは何もしない）
+const M = window.Motion || { busy: () => ({ done() {}, fail() {}, stop() {} }), enter() {}, confetti() {}, pullToRefresh() {}, shake() {} };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem("rm_" + k)) ?? d; } catch { return d; } },
              set(k, v) { try { localStorage.setItem("rm_" + k, JSON.stringify(v)); } catch {} },
@@ -241,11 +245,12 @@ function putQuote(item) {
 }
 function putGoals(g) { home.goals = g; LS.set("home", home); render(); }
 // ボタンを押している間の二度押しを防ぐ
+// 押したボタンの中で円が回り、終わったらチェック（失敗は×と揺れ）
 async function busy(btn, label, fn) {
-  const old = btn.innerHTML; btn.disabled = true; btn.textContent = label;
-  try { return await fn(); }
-  catch (e) { toast(e.message, 4500); }
-  finally { btn.disabled = false; btn.innerHTML = old; }
+  const m = M.busy(btn); btn.setAttribute("aria-label", label);
+  try { const r = await fn(); btn.removeAttribute("aria-label"); m.done(); return r; }
+  catch (e) { btn.removeAttribute("aria-label"); m.fail(); toast(e.message, 4500); }
+  finally { btn.disabled = false; }
 }
 
 // ===== 部品 =====
@@ -288,7 +293,9 @@ const bookRow = b => {
 };
 
 // ===== 画面 =====
+let shownTab = null;
 function render() {
+  const moved = shownTab !== null && shownTab !== tab && !!home; shownTab = home ? tab : null;
   document.querySelectorAll("nav button").forEach(b => { b.classList.toggle("on", b.dataset.tab === tab); b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
   const v = $("view");
   $("crumb").innerHTML = `Re-mind<i>/</i>${{ now:"いま", quotes:"言葉", books:"本", goals:"目標", ideas:"改善", changed:"続いた" }[tab]}`;
@@ -309,6 +316,7 @@ function render() {
     const t = $("ideaText"); t.value = LS.get("idea", ""); t.oninput = () => LS.set("idea", t.value); // 書きかけを残す
   }
   if (tab === "changed") v.innerHTML = changedView();
+  if (moved) M.enter(v); // タブを切り替えたら、中身が下から順にふわっと
 }
 function nowView() {
   const due = home.actions.filter(isDue).sort(byNext), gdue = goals().filter(goalDue).sort(byNext);
@@ -552,12 +560,12 @@ const ACTS = {
   goalMute: b => busy(b, "…", async () => { const { goals:G } = await api({ action:"goalMute", id:b.dataset.id, mute:!!b.dataset.v }); putGoals(G); const g = goal(b.dataset.id); if (g && dlg.open) openGoal(g); }),
   goalAnswer: b => {
     const box = b.closest("[data-ask]"), v = b.dataset.v, id = b.dataset.id;
-    box.querySelectorAll("button").forEach(x => x.disabled = true);
+    box.querySelectorAll("button").forEach(x => x.disabled = true); const m = M.busy(b);
     return api({ action:"goalCheck", id, answer:v, note:box.querySelector("[data-note]").value.trim() }).then(({ goals:G }) => {
-      putGoals(G); const g = goal(id);
+      putGoals(G); const g = goal(id); if (v === "done") M.confetti(); // 目標の達成に紙吹雪
       if (v === "stuck") { openDecide({ kind:"goal", goal:{ id:g.id, title:g.title } }); toast("小さいことを1つだけ決めてみませんか", 4000); }
       else toast(v === "done" ? "達成、おめでとうございます。Notionも完了にしました" : `いいですね。${md(g.next_check)}にまた聞きます`, 4000);
-    }).catch(e => { toast(e.message, 4500); box.querySelectorAll("button").forEach(x => x.disabled = false); });
+    }).catch(e => { m.fail(); toast(e.message, 4500); box.querySelectorAll("button").forEach(x => x.disabled = false); });
   },
   ideaSave: b => {
     const text = $("ideaText").value.trim(); if (!text) { $("ideaText").focus(); return toast("改善したいことを書いてください"); }
@@ -587,13 +595,13 @@ const ACTS = {
   },
   answer: b => {
     const box = b.closest("[data-ask]"), v = b.dataset.v;
-    box.querySelectorAll("button").forEach(x => x.disabled = true);
+    box.querySelectorAll("button").forEach(x => x.disabled = true); const m = M.busy(b);
     return api({ action:"check", id:b.dataset.id, answer:v, note:box.querySelector("[data-note]").value.trim() }).then(({ item }) => {
       if (v === "yes") {
-        tab = "changed"; put(item); scrollTo(0, 0);
+        tab = "changed"; put(item); scrollTo(0, 0); if (item.status === "habit") M.confetti(); // 身についたら紙吹雪
         toast(item.status === "habit" ? "身につきました" : `いいですね。${md(item.next_check)}にもう一度だけ聞きます`, 4000);
       } else { put(item); openItem(item); }
-    }).catch(e => { toast(e.message, 4500); box.querySelectorAll("button").forEach(x => x.disabled = false); });
+    }).catch(e => { m.fail(); toast(e.message, 4500); box.querySelectorAll("button").forEach(x => x.disabled = false); });
   },
   retry: b => busy(b, "保存中…", async () => { const { item } = await api({ action:"retry", id:b.dataset.id }); closeDlg(); put(item); toast(`${md(item.next_check)}に聞きます`); }),
   drop: b => busy(b, "保存中…", async () => { const { item } = await api({ action:"drop", id:b.dataset.id }); closeDlg(); put(item); toast(item.book_id ? "やめました。この本で別のことを決められます" : "やめました"); }),
@@ -688,7 +696,7 @@ $("loginForm").onsubmit = async e => {
   e.preventDefault(); $("lMsg").textContent = ""; $("lBtn").disabled = true;
   const { error } = await sb.auth.signInWithPassword({ email:$("lEmail").value.trim(), password:$("lPass").value });
   $("lBtn").disabled = false;
-  if (error) { $("lMsg").textContent = /invalid/i.test(error.message) ? "メールかパスワードが違います" : "ログインできませんでした：" + error.message; return; }
+  if (error) { M.shake($("loginForm")); $("lMsg").textContent = /invalid/i.test(error.message) ? "メールかパスワードが違います" : "ログインできませんでした：" + error.message; return; }
   $("lPass").value = ""; showApp();
 };
 // しばらくして戻ってきたら読み直す（書きかけがあるときは触らない）
@@ -697,6 +705,8 @@ document.addEventListener("visibilitychange", () => {
   if ([...document.querySelectorAll("[data-note]")].some(x => x.value.trim())) return;
   load();
 });
+// 画面の一番上で下に引っぱると読み直す（ホーム画面から開いたとき）
+M.pullToRefresh(async () => { if ($("app").classList.contains("hidden") || dlg.open) return; await load(); if (!loadErr) toast("読み直しました"); });
 sb.auth.getSession().then(({ data }) => data.session ? showApp() : showLogin());
 </script>
 </body>
